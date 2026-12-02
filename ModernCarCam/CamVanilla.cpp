@@ -132,7 +132,7 @@ static void ReadBoatFreeLookInput(CameraClass* TheCamera, CamClass* cam, CPad* p
 
 	if (GInputPadInHands() && padSettings.InvertLook)
 		stickY = -stickY;
-	if (isVC() && *(bool*)0xA10AF7)
+	if (isVC() && *(bool*)VCA(0xA10AF7, VCS_bool_A10AF7))
 		stickY = -stickY;
 
 	// Exponential smoothing so the gamepad camera does not feel rough.
@@ -365,7 +365,16 @@ static void __fastcall HookLookRight(void* cam) {
 }
 
 void InitVanillaLookHooks(bool vc, bool iii) {
-    if (vc) {
+    if (vc && IsVCSteam()) {
+        // Steam: take the original targets from the calls in CCam::Process
+        // (verified by SteamVC_Verify before this runs).
+        ExtractCall(&gLookBehind, VCS_LookBehindCall);
+        ExtractCall(&gLookLeft, VCS_LookLeftCall);
+        ExtractCall(&gLookRight, VCS_LookRightCall);
+        InjectHook(VCS_LookBehindCall, &HookLookBehind, PATCH_NOTHING);
+        InjectHook(VCS_LookLeftCall, &HookLookLeft, PATCH_NOTHING);
+        InjectHook(VCS_LookRightCall, &HookLookRight, PATCH_NOTHING);
+    } else if (vc) {
         gLookBehind = (VanillaLookFn)0x4851C7; // CCam::LookBehind (VC 1.0)
         gLookLeft = (VanillaLookFn)0x484B00;   // CCam::LookLeft
         gLookRight = (VanillaLookFn)0x4843E5;  // CCam::LookRight
@@ -1234,7 +1243,7 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 		const bool ginputHasPad = GInputPadInHands();
 		if (ginputHasPad && padSettings.InvertLook)
 			stickY = -stickY;
-		if (vc && *(bool*)0xA10AF7)
+		if (vc && *(bool*)VCA(0xA10AF7, VCS_bool_A10AF7))
 			stickY = -stickY;
 
 		// Exponential smoothing so the gamepad camera does not feel rough.

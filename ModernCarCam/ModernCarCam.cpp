@@ -1,5 +1,6 @@
 #include "common.h"
 #include "MemoryMgr.h"
+#include "SteamVC.h"
 #include "GTA.h"
 #include "Camera.h"
 #include "Pad.h"
@@ -85,22 +86,22 @@ void InitVanillaCameraEnhanceHooks(void);
 
 // SA: points at CCamera::m_pRwCamera (0xB6F028 + 0x954). The RwCamera near
 // plane lives at +0x80 in RenderWare (verified in rwcore.h).
-void(*&RwCamera) = *AddressByVersion<void**>(0x72676C, 0, 0, 0x8100BC, 0, 0, 0xB6F97C);
+void(*&RwCamera) = *AddressByVersion<void**>(0x72676C, 0, 0, 0x8100BC, 0, VCS_RwCamera, 0xB6F97C);
 
 CCameraIII *TheCameraIII = (CCameraIII*)0x6FACF8;
-CCameraVC *TheCameraVC = (CCameraVC*)0x7E4688;
+CCameraVC *TheCameraVC = AddressByVersion<CCameraVC*>(0, 0, 0, 0x7E4688, 0, VCS_TheCamera);
 CCameraSA *TheCameraSA = (CCameraSA*)0xB6F028; // SA CCamera singleton
 
 // Actually static member of CCamera
-bool& m_bUseMouse3rdPerson = *AddressByVersion<bool*>(0x5F03D8, 0, 0, 0xA10B4C, 0, 0, 0xB6EC2E);
+bool& m_bUseMouse3rdPerson = *AddressByVersion<bool*>(0x5F03D8, 0, 0, 0xA10B4C, 0, VCS_m_bUseMouse3rdPerson, 0xB6EC2E);
 
-cDMAudio &DMAudio = *AddressByVersion<cDMAudio*>(0x95CDBE, 0, 0, 0xA10B8A, 0, 0);
+cDMAudio &DMAudio = *AddressByVersion<cDMAudio*>(0x95CDBE, 0, 0, 0xA10B8A, 0, VCS_DMAudio);
 
 // These are static members of CWorld. SA's TestSphereAgainstWorld writes into
 // CWorld::gaTempSphereColPoints (0xB9B250); the engine only reads the point of
 // the first entry, so we expose that as ms_testSpherePoint.
-CColPoint& ms_testSpherePoint = *AddressByVersion<CColPoint*>(0x6E64C0, 0, 0, 0x7D18C0, 0, 0, 0xB9B250);
-CEntity*& pIgnoreEntity = *AddressByVersion<CEntity **>(0x8F6494, 0, 0, 0x9B6E58, 0, 0, 0xB7CD68);
+CColPoint& ms_testSpherePoint = *AddressByVersion<CColPoint*>(0x6E64C0, 0, 0, 0x7D18C0, 0, VCS_ms_testSpherePoint, 0xB9B250);
+CEntity*& pIgnoreEntity = *AddressByVersion<CEntity **>(0x8F6494, 0, 0, 0x9B6E58, 0, VCS_pIgnoreEntity, 0xB7CD68);
 
 #pragma warning(push)
 #pragma warning(disable: 4100) // the naked address wrappers forward every argument untouched
@@ -109,32 +110,32 @@ CEntity*& pIgnoreEntity = *AddressByVersion<CEntity **>(0x8F6494, 0, 0, 0x9B6E58
 // 0x569E20, FindGroundZFor3DCoord 0x5696C0, FindRoofZFor3DCoord 0x569750,
 // ProcessVerticalLine 0x5674E0, GetIsLineOfSightClear 0x56A490. All verified
 // against gta-sa.exe / gta-reversed.
-addr plosAddress = AddressByVersion<addr>(0x4AF970, 0, 0, 0x4D92D0, 0, 0, 0x56BA00);
+addr plosAddress = AddressByVersion<addr>(0x4AF970, 0, 0, 0x4D92D0, 0, VCS_ProcessLineOfSight, 0x56BA00);
 WRAPPER bool CWorldIII::ProcessLineOfSight(const CVector& point1, const CVector& point2, CColPoint& point, CEntity*& entity, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, bool ignoreSomeObjects) { EAXJMP(plosAddress); }
 WRAPPER bool CWorldVC::ProcessLineOfSight(const CVector& point1, const CVector& point2, CColPoint& point, CEntity*& entity, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, bool ignoreSomeObjects, bool sth) { EAXJMP(plosAddress); }
 WRAPPER bool CWorldSA::ProcessLineOfSight(const CVector& point1, const CVector& point2, CColPoint& point, CEntity*& entity, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, bool ignoreCamera, bool shootThrough) { EAXJMP(plosAddress); }
 
-addr tsawAddress = AddressByVersion<addr>(0x4B4710, 0, 0, 0x4D3F40, 0, 0, 0x569E20);
+addr tsawAddress = AddressByVersion<addr>(0x4B4710, 0, 0, 0x4D3F40, 0, VCS_TestSphereAgainstWorld, 0x569E20);
 WRAPPER CEntity* CWorldIII::TestSphereAgainstWorld(CVector centre, float distance, CEntity* entityToIgnore, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSomeObjects) { EAXJMP(tsawAddress); }
 WRAPPER CEntity* CWorldVC::TestSphereAgainstWorld(CVector centre, float distance, CEntity* entityToIgnore, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSomeObjects) { EAXJMP(tsawAddress); }
 WRAPPER CEntity* CWorldSA::TestSphereAgainstWorld(CVector centre, float distance, CEntity* entityToIgnore, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreCamera) { EAXJMP(tsawAddress); }
 
-addr fgz3dAddress = AddressByVersion<addr>(0x4B3AE0, 0, 0, 0x4D53A0, 0, 0, 0x5696C0);
+addr fgz3dAddress = AddressByVersion<addr>(0x4B3AE0, 0, 0, 0x4D53A0, 0, VCS_FindGroundZFor3DCoord, 0x5696C0);
 WRAPPER float CWorldIII::FindGroundZFor3DCoord(float x, float y, float z, bool* found) { EAXJMP(fgz3dAddress); }
 WRAPPER float CWorldVC::FindGroundZFor3DCoord(float x, float y, float z, bool* found) { EAXJMP(fgz3dAddress); }
 WRAPPER float CWorldSA::FindGroundZFor3DCoord(float x, float y, float z, bool* found, CEntity** outEntity) { EAXJMP(fgz3dAddress); }
 
-addr frz3dAddress = AddressByVersion<addr>(0x4B3B50, 0, 0, 0x4D51D0, 0, 0, 0x569750);
+addr frz3dAddress = AddressByVersion<addr>(0x4B3B50, 0, 0, 0x4D51D0, 0, VCS_FindRoofZFor3DCoord, 0x569750);
 WRAPPER float CWorldIII::FindRoofZFor3DCoord(float x, float y, float z, bool* found) { EAXJMP(frz3dAddress); }
 WRAPPER float CWorldVC::FindRoofZFor3DCoord(float x, float y, float z, bool* found) { EAXJMP(frz3dAddress); }
 WRAPPER float CWorldSA::FindRoofZFor3DCoord(float x, float y, float z, bool* found) { EAXJMP(frz3dAddress); }
 
-addr pvlAddress = AddressByVersion<addr>(0x4B0DE0, 0, 0, 0x4D8B00, 0, 0, 0x5674E0);
+addr pvlAddress = AddressByVersion<addr>(0x4B0DE0, 0, 0, 0x4D8B00, 0, VCS_ProcessVerticalLine, 0x5674E0);
 WRAPPER bool CWorldIII::ProcessVerticalLine(const CVector& origin, float distance, CColPoint& point, CEntity*& entity, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, CStoredCollPoly* outCollPoly) { EAXJMP(pvlAddress); }
 WRAPPER bool CWorldVC::ProcessVerticalLine(const CVector& origin, float distance, CColPoint& point, CEntity*& entity, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, CStoredCollPoly* outCollPoly) { EAXJMP(pvlAddress); }
 WRAPPER bool CWorldSA::ProcessVerticalLine(const CVector& origin, float distance, CColPoint& point, CEntity*& entity, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, CStoredCollPoly* outCollPoly) { EAXJMP(pvlAddress); }
 
-addr loscAddress = AddressByVersion<addr>(0x4AEAA0, 0, 0, 0x4DA560, 0, 0, 0x56A490);
+addr loscAddress = AddressByVersion<addr>(0x4AEAA0, 0, 0, 0x4DA560, 0, VCS_GetIsLineOfSightClear, 0x56A490);
 WRAPPER bool CWorldIII::GetIsLineOfSightClear(const CVector& origin, const CVector& target, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, bool ignoreSomeObjects) { EAXJMP(loscAddress); }
 WRAPPER bool CWorldVC::GetIsLineOfSightClear(const CVector& origin, const CVector& target, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, bool ignoreSomeObjects) { EAXJMP(loscAddress); }
 WRAPPER bool CWorldSA::GetIsLineOfSightClear(const CVector& origin, const CVector& target, bool checkBuildings, bool checkVehicles, bool checkPeds, bool checkObjects, bool checkDummies, bool ignoreSeeThrough, bool ignoreSomeObjects) { EAXJMP(loscAddress); }
@@ -142,7 +143,7 @@ WRAPPER bool CWorldSA::GetIsLineOfSightClear(const CVector& origin, const CVecto
 // SA's CWaterLevel::GetWaterLevelNoWaves takes a CVector by value plus three
 // out-pointers, so it cannot be forwarded through the shared 4-float wrapper.
 // The III/VC functions are still called through a typed function pointer.
-addr gwlnwAddress = AddressByVersion<addr>(0x555440, 0, 0, 0x5C2BE0, 0, 0, 0x6E8580);
+addr gwlnwAddress = AddressByVersion<addr>(0x555440, 0, 0, 0x5C2BE0, 0, VCS_GetWaterLevelNoWaves, 0x6E8580);
 bool CWaterLevel::GetWaterLevelNoWaves(float fX, float fY, float fZ, float* pfOutLevel) {
 	if (isSA()) {
 		typedef bool(__cdecl* tGetWaterLevelNoWaves)(CVector, float*, float*, float*);
@@ -155,7 +156,7 @@ bool CWaterLevel::GetWaterLevelNoWaves(float fX, float fY, float fZ, float* pfOu
 // SA's RenderWare near-plane function is not hooked; writing the near plane
 // (RwCamera + 0x80, verified from rwcore.h) directly is equivalent for the
 // mod's purposes. III/VC still call the game's function.
-addr rcsncpAddress = AddressByVersion<addr>(0x5A5070, 0, 0, 0x64A860, 0, 0, 0);
+addr rcsncpAddress = AddressByVersion<addr>(0x5A5070, 0, 0, 0x64A860, 0, VCS_RwCameraSetNearClipPlane, 0);
 void* RwCameraSetNearClipPlane(void* camera, float nearClip) {
 	if (isSA()) {
 		if (nearClip < 0.0f)
@@ -167,7 +168,7 @@ void* RwCameraSetNearClipPlane(void* camera, float nearClip) {
 	return ((tRwCameraSetNearClipPlane)rcsncpAddress)(camera, nearClip);
 }
 
-addr posAddress = AddressByVersion<addr>(0x57C840, 0, 0, 0x5F9DA0, 0, 0);
+addr posAddress = AddressByVersion<addr>(0x57C840, 0, 0, 0x5F9DA0, 0, VCS_PlayOneShot);
 WRAPPER void cDMAudio::PlayOneShot(int32 audioEntity, uint16 oneShot, float volume) { EAXJMP(posAddress); }
 
 // CModelInfo::ms_modelInfoPtrs is a runtime pointer, not a fixed array base:
@@ -230,7 +231,7 @@ CBaseModelInfo** CModelInfo::GetModelInfoPtrs() {
 	// No usable instruction (e.g. a game build the hook does not support, or an
 	// ASI loader that loaded this mod before FLA): use the executable's default
 	// array base.
-	return (CBaseModelInfo**)AddressByVersion<addr>(0x83D408, 0, 0, 0x92D4C8, 0, 0, 0xA9B0C8);
+	return (CBaseModelInfo**)AddressByVersion<addr>(0x83D408, 0, 0, 0x92D4C8, 0, VCS_ms_modelInfoPtrs, 0xA9B0C8);
 }
 
 CBaseModelInfo* CModelInfo::GetModelInfo(int id) {
@@ -262,8 +263,8 @@ bool IsSACameraPropModelHash(uint32 hash) {
 	return false;
 }
 
-addr attachAddress = AddressByVersion<addr>(0x4B8DD0, 0, 0, 0x4DFA40, 0, 0);
-addr updateRwAddress = AddressByVersion<addr>(0x4B8EC0, 0, 0, 0x4DF8F0, 0, 0);
+addr attachAddress = AddressByVersion<addr>(0x4B8DD0, 0, 0, 0x4DFA40, 0, VCS_CMatrix_Attach);
+addr updateRwAddress = AddressByVersion<addr>(0x4B8EC0, 0, 0, 0x4DF8F0, 0, VCS_CMatrix_UpdateRW);
 WRAPPER void CMatrix::Attach(RwMatrix* matrix, bool owner) { EAXJMP(attachAddress); }
 WRAPPER void CMatrix::UpdateRW(void) { EAXJMP(updateRwAddress); }
 #pragma warning(pop)
@@ -286,10 +287,10 @@ static int RegisterDebugMenuOnSA(void) {
 
 // Actually static member of CVehicle. SA uses its inverse (m_bEnableMouseSteering
 // at 0xC1CC02); see MouseSteeringDisabled() in CamSA.cpp.
-bool &m_bDisableMouseSteering = *AddressByVersion<bool*>(0x60252C, 0, 0, 0x69C610, 0, 0);
+bool &m_bDisableMouseSteering = *AddressByVersion<bool*>(0x60252C, 0, 0, 0x69C610, 0, VCS_m_bDisableMouseSteering);
 
-uint32 &m_snTimeInMilliseconds = *AddressByVersion<uint32*>(0x885B48, 0, 0, 0x974B2C, 0, 0, 0xB7CB84);
-float &ms_fTimeStep = *AddressByVersion<float*>(0x8E2CB4, 0, 0, 0x975424, 0, 0, 0xB7CB5C);
+uint32 &m_snTimeInMilliseconds = *AddressByVersion<uint32*>(0x885B48, 0, 0, 0x974B2C, 0, VCS_m_snTimeInMilliseconds, 0xB7CB84);
+float &ms_fTimeStep = *AddressByVersion<float*>(0x8E2CB4, 0, 0, 0x975424, 0, VCS_ms_fTimeStep, 0xB7CB5C);
 
 bool lookingRelativelyLeft = false;
 bool lookingRelativelyRight = false;
@@ -323,6 +324,24 @@ void registerDebugMenu() {
 // 360-degree drive-by: let the game treat a turret-relative "looking left or
 // right" as a real look direction.
 // ---------------------------------------------------------------------------
+// Vice City drive-by blocks. Each block starts at the hooked instruction; the
+// other addresses keep their 1.0 distance from it (set in DllMain for 1.0 or
+// the Steam build).
+addr driveByCar, driveByBike, driveByBoat;
+static addr driveByCarLeft, driveByCarRight, driveByCarNone;
+static addr driveByBikeLeft, driveByBikeRight, driveByBikeNone;
+static addr driveByBoatLeft, driveByBoatRight, driveByBoatNone;
+
+static void SetDriveByBlocks(addr car, addr bike, addr boat)
+{
+	driveByCar = car;   // 1.0: 0x5C9877
+	driveByCarLeft = car + 0x09; driveByCarRight = car + 0x17; driveByCarNone = car + 0x1C;
+	driveByBike = bike; // 1.0: 0x5C92B0
+	driveByBikeLeft = bike + 0x09; driveByBikeRight = bike + 0x17; driveByBikeNone = bike + 0x1B;
+	driveByBoat = boat; // 1.0: 0x5C9607
+	driveByBoatLeft = boat + 0x09; driveByBoatRight = boat + 0x17; driveByBoatNone = boat + 0x1C;
+}
+
 #pragma warning(push)
 #pragma warning(disable: 4740) // the naked asm thunks intentionally flow around inline asm
 namespace BetterDriveBy {
@@ -347,15 +366,15 @@ namespace BetterDriveBy {
 	{
 		if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingLeft || lookingRelativelyLeft)
 		{
-			EAXJMP(0x5C9880)
+			EAXJMP(driveByCarLeft)
 		}
 		else if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingRight || lookingRelativelyRight)
 		{
-			EAXJMP(0x5C988E)
+			EAXJMP(driveByCarRight)
 		}
 		else
 		{
-			EAXJMP(0x5C9893)
+			EAXJMP(driveByCarNone)
 		}
 	}
 
@@ -363,15 +382,15 @@ namespace BetterDriveBy {
 	{
 		if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingLeft || lookingRelativelyLeft)
 		{
-			EAXJMP(0x5C92B9)
+			EAXJMP(driveByBikeLeft)
 		}
 		else if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingRight || lookingRelativelyRight)
 		{
-			EAXJMP(0x5C92C7)
+			EAXJMP(driveByBikeRight)
 		}
 		else
 		{
-			EAXJMP(0x5C92CB)
+			EAXJMP(driveByBikeNone)
 		}
 	}
 
@@ -379,15 +398,15 @@ namespace BetterDriveBy {
 	{
 		if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingLeft || lookingRelativelyLeft)
 		{
-			EAXJMP(0x5C9610)
+			EAXJMP(driveByBoatLeft)
 		}
 		else if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingRight || lookingRelativelyRight)
 		{
-			EAXJMP(0x5C961E)
+			EAXJMP(driveByBoatRight)
 		}
 		else
 		{
-			EAXJMP(0x5C9623)
+			EAXJMP(driveByBoatNone)
 		}
 	}
 }
@@ -622,48 +641,59 @@ DllMain(HINSTANCE hInst, DWORD reason, LPVOID)
 				InjectHook(0x56409D, 0x5640AB, PATCH_JUMP);
 				InjectHook(0x564090, BetterDriveBy::LookingLeftOrRightIII, PATCH_JUMP);
 			}
-		// VC
-		} else if (*(DWORD*)0x667BF5 == 0xB85548EC) {
+		// VC 1.0 and VC Steam
+		} else if (*(DWORD*)0x667BF5 == 0xB85548EC || *(DWORD*)VCSTEAM_SIGNATURE_ADDR == VCSTEAM_SIGNATURE) {
+			AddressByVersion<addr>(0, 0, 0, 0, 0, 0); // sets gtaversion
+			const bool steam = IsVCSteam();
 
-			// checks for settings file name (gta_lcs.set in this case)
-			isReLCS = *(DWORD*)0x68CFCC == 0x2E73636C;
+			// checks for settings file name (gta_lcs.set in this case); Re:LCS is 1.0 based
+			isReLCS = !steam && *(DWORD*)0x68CFCC == 0x2E73636C;
 
-			InjectHook(0x4864E3, &WellBufferMe, PATCH_JUMP);
-			InjectHook(0x483B3B, &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
-			InjectHook(0x483B79, &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
-			InjectHook(0x483C3C, &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
+			if (steam) {
+				SetDriveByBlocks(0x5C9877 + VCS_DriveByCarDelta, 0x5C92B0 + VCS_DriveByBikeDelta, 0x5C9607 + VCS_DriveByBoatDelta);
+				if (!SteamVC_Verify())
+					return FALSE;
+			} else
+				SetDriveByBlocks(0x5C9877, 0x5C92B0, 0x5C9607);
+
+			InjectHook(VCA(0x4864E3, VCS_WellBufferMe), &WellBufferMe, PATCH_JUMP);
+			InjectHook(VCA(0x483B3B, VCS_FollowCarCall1), &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
+			InjectHook(VCA(0x483B79, VCS_FollowCarCall2), &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
+			InjectHook(VCA(0x483C3C, VCS_FollowCarCall3), &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
 
 			// Smooth the game's own look behind/left/right when SmoothSideView is on.
 			InitVanillaLookHooks(true, false);
 
 			// Prevent game from overwriting cam->FOV to 70.0f every frame (allows dynamic FOV and custom base FOV)
-			Nop(0x47fb22, 10);
+			if (VCA(0x47fb22, VCS_FovStore))
+				Nop(VCA(0x47fb22, VCS_FovStore), 10);
 
 			if (modernDriveBy) {
-				InjectHook(0x5C9885, 0x5C9893, PATCH_JUMP);
-				InjectHook(0x5C9877, BetterDriveBy::LookingLeftOrRightVC, PATCH_JUMP);
-				InjectHook(0x5C92BE, 0x5C92CB, PATCH_JUMP);
-				InjectHook(0x5C92B0, BetterDriveBy::LookingLeftOrRightBikesVC, PATCH_JUMP);
-				InjectHook(0x5C9615, 0x5C9623, PATCH_JUMP);
-				InjectHook(0x5C9607, BetterDriveBy::LookingLeftOrRightBoatsVC, PATCH_JUMP);
+				InjectHook(driveByCar + 0x0E, driveByCarNone, PATCH_JUMP);
+				InjectHook(driveByCar, BetterDriveBy::LookingLeftOrRightVC, PATCH_JUMP);
+				InjectHook(driveByBike + 0x0E, driveByBike + 0x1B, PATCH_JUMP);
+				InjectHook(driveByBike, BetterDriveBy::LookingLeftOrRightBikesVC, PATCH_JUMP);
+				InjectHook(driveByBoat + 0x0E, driveByBoatNone, PATCH_JUMP);
+				InjectHook(driveByBoat, BetterDriveBy::LookingLeftOrRightBoatsVC, PATCH_JUMP);
 			}
 
 			if (modernTurretControl) {
 				// To block original rhino-firetruck turret movement
-				InjectHook(0x57ABAE, &CPad::FakeCarGunUpDown, PATCH_NOTHING);
-				InjectHook(0x57AB72, &CPad::FakeCarGunLeftRight, PATCH_NOTHING);
-				InjectHook(0x5865B8, &CPad::FakeCarGunLeftRight, PATCH_NOTHING);
+				InjectHook(VCA(0x57ABAE, VCS_TurretUpDownCall), &CPad::FakeCarGunUpDown, PATCH_NOTHING);
+				InjectHook(VCA(0x57AB72, VCS_TurretLeftRightCall), &CPad::FakeCarGunLeftRight, PATCH_NOTHING);
+				InjectHook(VCA(0x5865B8, VCS_TurretLeftRightCall2), &CPad::FakeCarGunLeftRight, PATCH_NOTHING);
 			}
 
 			// Vehicle-specific zoom tables are only patched for non-vanilla
 			// distance profiles. The vanilla profile leaves the game's table
 			// untouched so the Widescreen Fix keeps control of it and the two
 			// mods do not fight over the same values.
-			if (distanceProfile != PROFILE_VANILLA) {
+			const addr zoomTableAddr = VCA(0x68AB70, VCS_CarZoomTable);
+			if (distanceProfile != PROFILE_VANILLA && zoomTableAddr) {
 				const float* zoomTable = (distanceProfile == PROFILE_CUSTOM) ? CarZoomModesCustom :
 					((distanceProfile == PROFILE_LCS) ? CarZoomModesLCS : CarZoomModesSA);
 				for (int i = 0; i < 15; i++) {
-					addr a = 0x68AB70 + i * sizeof(float);
+					addr a = zoomTableAddr + i * sizeof(float);
 					Patch(a, zoomTable[i]);
 				}
 			}

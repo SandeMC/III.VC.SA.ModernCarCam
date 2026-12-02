@@ -48,6 +48,7 @@
 
 #include "common.h"
 #include "MemoryMgr.h"
+#include "SteamVC.h"
 #include "GTA.h"
 #include "Camera.h"
 #include "Pad.h"
@@ -891,7 +892,7 @@ inline float GetAspectRatio() {
 	if (isSA())
 		return *(float*)0xC3EFA4; // CDraw::ms_fAspectRatio (SA 1.0 US)
 	else if (isVC())
-		return *(float*)0x94DD38; // CDraw::ms_fAspectRatio
+		return *(float*)VCA(0x94DD38, VCS_ms_fAspectRatio); // CDraw::ms_fAspectRatio
 	else {
 		static float aspectRatio = 0.0f;
 		static bool gotTheAR = false;
@@ -907,7 +908,7 @@ inline float GetAspectRatio() {
 
 inline float GetMouseAccel(CCameraVC *camera) {
 	UNREFERENCED_PARAMETER(camera);
-	return *(float*)0x94DBD0; // CCamera::m_fMouseAccelHorzntl
+	return *(float*)VCA(0x94DBD0, VCS_m_fMouseAccelHorzntl); // CCamera::m_fMouseAccelHorzntl
 }
 
 inline float GetMouseAccel(CCameraIII *camera) {

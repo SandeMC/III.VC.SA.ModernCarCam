@@ -14,6 +14,7 @@
     <ClCompile Include="Pad.cpp" />
     <ClCompile Include="Profiles.cpp" />
     <ClCompile Include="Settings.cpp" />
+    <ClCompile Include="SteamVC.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Camera.h" />
@@ -25,6 +26,7 @@
     <ClInclude Include="ModuleList.hpp" />
     <ClInclude Include="Pad.h" />
     <ClInclude Include="SAProps.h" />
+    <ClInclude Include="SteamVC.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>16.0</VCProjectVersion>
