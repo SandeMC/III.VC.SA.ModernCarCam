@@ -374,6 +374,9 @@ extern bool lookingRelativelyRight;
 #define MI_VC_RCBARON 194
 #define MI_VC_RCRAIDER 195
 #define MI_VC_RCGOBLIN 231
+#define MI_VC_SKIMMER 190
+constexpr int MI_SA_SKIMMER = 460;
+constexpr int MI_SA_RCBARON = 464;
 
 #define MI_RELCS_FIRETRUCK 138
 #define MI_RELCS_RHINO 162
@@ -418,12 +421,24 @@ inline bool IsSAAircraftModel(int modelIndex) {
 // those vehicles swings the camera aside. Aircraft yaw/rudder on the same keys
 // too, so planes are included.
 inline bool DisableVehicleSideLook(int modelIndex, bool isHeli, bool isPlane) {
-	if (isHeli || isPlane)
+	// Helicopters yaw with the look-left/right keys, so the camera must not also
+	// use them. The Skimmer is a plane and has a real look-left/right view, so
+	// planes are not disabled wholesale.
+	if (isHeli)
 		return true;
-	if (isSA() && IsSAAircraftModel(modelIndex))
-		return true;
-	if (isVC())
+	if (isVC()) {
+		if (modelIndex == MI_VC_SKIMMER)
+			return false;
 		return modelIndex == MI_VC_RCBARON;
+	}
+	if (isSA()) {
+		if (modelIndex == MI_SA_SKIMMER)
+			return false;
+		if (modelIndex == MI_SA_RCBARON)
+			return true;
+		// Fallback for aircraft whose handling type is not reported as heli.
+		return !isPlane && IsSAAircraftModel(modelIndex);
+	}
 	return false;
 }
 
@@ -618,6 +633,25 @@ inline bool CameraProcessLineOfSight(const CVector& from, const CVector& to,
 	return true;
 }
 
+// Radius of the sphere SA's CCamera::CameraColDetAndReact sweeps from the
+// target to the camera in the vehicle modes. Placing the camera exactly on a
+// line-of-sight hit leaves zero clearance from the wall, so on flat walls the
+// near plane can cut through the surface when the camera rotates close to it.
+// Move the eye back along the known-clear segment instead; the pull ramps in
+// from zero as the obstruction starts to touch the camera line.
+constexpr float CameraHitClearanceRadius = 0.65f;
+
+inline CVector CameraPointClearOfHit(const CVector& target, const CVector& hitPoint, float lineLength) {
+	const CVector toHit = hitPoint - target;
+	const float hitDist = toHit.Magnitude();
+	if (hitDist < 0.001f || lineLength <= hitDist)
+		return hitPoint;
+
+	float pull = CameraHitClearanceRadius * hitDist / (lineLength + CameraHitClearanceRadius);
+	pull = min(pull, 0.5f * (lineLength - hitDist));
+	return target + toHit * ((hitDist - pull) / hitDist);
+}
+
 // Keep the camera outside the player's own vehicle. The line-of-sight collision
 // deliberately ignores the camera's target vehicle (otherwise the normal
 // camera would collide with the car it orbits), but free look can put the
@@ -648,34 +682,34 @@ inline bool KeepCameraOutOfOwnVehicle(VehicleClass* car, CVector& source) {
 
 	// Push out through the nearest face. For cars the top face is included so
 	// pitching down through the roof lifts the camera over it instead of
-	// teleporting sideways when the eye crosses the box top. The bottom face is
-	// never chosen: a camera already under the car is pushed horizontally out
-	// of the footprint, not further down. Boats keep the horizontal hull push.
-	const float dxMin = local.x - (box.min.x - margin);
-	const float dxMax = (box.max.x + margin) - local.x;
-	const float dyMin = local.y - (box.min.y - margin);
-	const float dyMax = (box.max.y + margin) - local.y;
-
-	float best = dxMin;
-	int mode = 0; // 0 = -X, 1 = +X, 2 = -Y, 3 = +Y, 4 = top
-	if (dxMax < best) { best = dxMax; mode = 1; }
-	if (dyMin < best) { best = dyMin; mode = 2; }
-	if (dyMax < best) { best = dyMax; mode = 3; }
-	if (!car->IsBoat()) {
-		const float dzTop = (box.max.z + topMargin) - local.z;
-		if (dzTop < best) { best = dzTop; mode = 4; }
-	}
-
-	if (mode == 0)
-		local.x = box.min.x - margin;
-	else if (mode == 1)
-		local.x = box.max.x + margin;
-	else if (mode == 2)
-		local.y = box.min.y - margin;
-	else if (mode == 3)
-		local.y = box.max.y + margin;
-	else
+	// teleporting sideways when the eye crosses the box top. Under the body,
+	// push radially from the box centre to the footprint edge: the direction
+	// changes continuously around a corner, so the camera no longer snaps from
+	// the side to the rear as the orbit passes a corner. The bottom face is
+	// never chosen; a camera under the car is pushed out of the footprint.
+	if (!car->IsBoat() && local.z >= box.max.z) {
 		local.z = box.max.z + topMargin;
+	} else {
+		const float cx = (box.min.x + box.max.x) * 0.5f;
+		const float cy = (box.min.y + box.max.y) * 0.5f;
+		const float hx = (box.max.x - box.min.x) * 0.5f + margin;
+		const float hy = (box.max.y - box.min.y) * 0.5f + margin;
+		float dx = local.x - cx;
+		float dy = local.y - cy;
+		const float len = sqrtf(dx * dx + dy * dy);
+		if (len > 0.0001f) {
+			dx /= len;
+			dy /= len;
+		} else {
+			dx = 0.0f;
+			dy = 1.0f;
+		}
+		const float tx = fabsf(dx) > 0.0001f ? hx / fabsf(dx) : 1.0e9f;
+		const float ty = fabsf(dy) > 0.0001f ? hy / fabsf(dy) : 1.0e9f;
+		const float t = min(tx, ty);
+		local.x = cx + dx * t;
+		local.y = cy + dy * t;
+	}
 
 	source = car->GetPosition()
 		+ car->GetRight() * local.x

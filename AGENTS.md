@@ -68,8 +68,9 @@ still pending (no game install is used by the agent):
 - free look holds while stationary; a look taken at a standstill returns at a
   speed-scaled pace when pulling away, while a look taken during driving keeps
   the vanilla trailing hold and the normal return pace (all engines);
-- aircraft look-behind is allowed with CameraAnchoring 0; left/right stay
-  disabled on aircraft because those keys yaw;
+- look-behind is allowed on aircraft with CameraAnchoring 0; side look is
+  disabled on helicopters and RC Baron (the keys yaw/turn them) but allowed on
+  planes, including the Skimmer (VC 190 / SA 460);
 - the boat free-look orbit keeps a constant radius; CameraAnchoring on
   non-vanilla distance profiles uses the selected distance table;
 - LCS/VCS boat free-look uses the SA pitch limit, not the LCS follow limit;
@@ -78,12 +79,15 @@ still pending (no game install is used by the agent):
   fallback, SA by generated name-hash list plus size fallback; vehicles/peds
   excluded and flat slabs kept blocking); on the filtered III/VC path
   `ignoreSomeObjects=true` makes the game skip ordinary objects while
-  camera-important ones still block; the own-vehicle push keeps a top face for
-  cars (never pushes further under) and includes a visual margin; there is no vertical roof clamp (it misinterpreted bridge decks
-  and overhangs); the own-vehicle footprint push applies during free look and
-  the near-plane sphere includes the player's own vehicle (no step toward it on
-  a target-car hit); a final AABB-distance near-plane clamp runs after water and
-  shake so a building/ground hit cannot mask the car;
+  camera-important ones still block; the own-vehicle push runs unconditionally
+  and pushes radially from the box centre under the car so corners do not snap
+  between side/rear, with a top face for cars; there is no vertical roof clamp
+  (it misinterpreted bridge decks and overhangs); the near-plane sphere includes
+  the player's own vehicle (no step toward it on a target-car hit); a final
+  AABB-distance near-plane clamp runs after water and shake so a building/ground
+  hit cannot mask the car; a line-of-sight hit is pulled slightly back along the
+  clear segment (CameraPointClearOfHit) so rotating close to flat walls does not
+  clip through them;
 - the vanilla follow string no longer collapses toward the car when it moves
   toward the camera (that was the VC-table windscreen approach);
 - `PitchTilt = 0` is authoritative and disables both slope-tilt directions and

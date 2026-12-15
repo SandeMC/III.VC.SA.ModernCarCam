@@ -1894,8 +1894,18 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 		CEntity* hitEntity = nil;
 		if (CameraProcessLineOfSight<WorldClass>(TargetCoors, cam->Source, colPoint, hitEntity, false,
 			skipProps, false, true)) {
-			const float obstacleTargetDist = (TargetCoors - colPoint.point).Magnitude();
-			cam->Source = colPoint.point;
+			const bool lookOwnsCamera = freeLookOwns || modLookActive || modLookReturning ||
+				freeLookReturn.returning || lookNow != 0;
+			const float losLength = (cam->Source - TargetCoors).Magnitude();
+			float obstacleTargetDist = (TargetCoors - colPoint.point).Magnitude();
+			if (lookOwnsCamera) {
+				cam->Source = CameraPointClearOfHit(TargetCoors, colPoint.point, losLength);
+				obstacleTargetDist = (TargetCoors - cam->Source).Magnitude();
+			} else {
+				// Keep the authentic string behavior on the normal rear view;
+				// it reads the previous Source back as its distance.
+				cam->Source = colPoint.point;
+			}
 			if (obstacleTargetDist < 1.2f)
 				RwCameraSetNearClipPlane(RwCamera, max(0.05f, obstacleTargetDist - 0.3f));
 		}
@@ -1903,12 +1913,10 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 
 		PushCameraOutOfNearGeometry<WorldClass>(cam->Source, TargetCoors, cam->FOV, checkProps);
 
-		// The line-of-sight ignores the player's own vehicle. Free look can put
-		// the camera inside it or under it; push it out of the body footprint.
-		// Only while a look owns the view, so ordinary follow on a bridge/steep
-		// slope is not pushed sideways by the box test.
-		if ((freeLookOwns || modLookActive || modLookReturning || freeLookReturn.returning)
-			&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
+		// Resolve the body unconditionally; the box test is a no-op for a normal
+		// follow position outside the body, and it keeps the camera out of the
+		// car under free look.
+		if (KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
 			cam->Distance = (TargetCoors - cam->Source).Magnitude();
 	}
 
@@ -1935,8 +1943,7 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 
 	// The ground clamp above can move the camera into the body after the earlier
 	// push; do the own-vehicle push once more at the end.
-	if ((freeLookOwns || modLookActive || modLookReturning || freeLookReturn.returning)
-		&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
+	if (KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
 		cam->Distance = (TargetCoors - cam->Source).Magnitude();
 
 	// ---- VCS camera shake ----
@@ -2034,8 +2041,7 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 
 	// KeepCameraAboveWater can raise Source after the collision block; resolve
 	// the own vehicle and near plane once more on the final eye position.
-	if ((freeLookOwns || modLookActive || modLookReturning || freeLookReturn.returning)
-		&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
+	if (KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
 		cam->Distance = (TargetCoors - cam->Source).Magnitude();
 	ClampNearPlaneToOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source, cam->FOV);
 

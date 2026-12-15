@@ -1606,11 +1606,13 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 		if (CameraProcessLineOfSight<WorldClass>(TargetCoors, cam->Source, foundCol, foundEnt,
 			checkProps && flt_9BF250 < 0.1f, skipProps, true, !skipProps))
 		{
+			const float losLength = (cam->Source - TargetCoors).Magnitude();
 			float obstacleTargetDist = (TargetCoors - foundCol.point).Magnitude();
 			float obstacleCamDist = newDistance - obstacleTargetDist;
 			if (!EntityIsPed(foundEnt) || obstacleCamDist <= 1.0f)
 			{
-				cam->Source = foundCol.point;
+				cam->Source = CameraPointClearOfHit(TargetCoors, foundCol.point, losLength);
+				obstacleTargetDist = (TargetCoors - cam->Source).Magnitude();
 				cam->Distance = obstacleTargetDist;
 				cam->DistanceSpeed = 0.0f;
 				if (obstacleTargetDist < 1.2f)
@@ -1629,8 +1631,8 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 					else
 						RwCameraSetNearClipPlane(RwCamera, 0.9f);
 				} else {
-					obstacleTargetDist = (TargetCoors - foundCol.point).Magnitude();
-					cam->Source = foundCol.point;
+					cam->Source = CameraPointClearOfHit(TargetCoors, foundCol.point, losLength);
+					obstacleTargetDist = (TargetCoors - cam->Source).Magnitude();
 					cam->Distance = obstacleTargetDist;
 					cam->DistanceSpeed = 0.0f;
 					if (obstacleTargetDist < 1.2f)
@@ -1646,14 +1648,10 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 		}
 		pIgnoreEntity = nil;
 
-		// The camera's target vehicle is ignored by the line above, which is
-		// right for normal follow distances but lets free look push the camera
-		// under or into the car/bike. Only do the push while a look owns the
-		// view (or for boats, where the normal camera also sits close to the
-		// hull); pushing during ordinary follow made the camera pop when the
-		// car went over a bridge or steep slope.
-		if ((freeLookOwns || freeLookReturn.returning || lookState != 0 || car->IsBoat())
-			&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source)) {
+		// Resolve the body unconditionally: free look can put the camera under
+		// or inside the car on the SA-style profiles too; the box test is a no-op
+		// for a normal follow position outside the body.
+		if (KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source)) {
 			cam->Distance = (TargetCoors - cam->Source).Magnitude();
 			cam->DistanceSpeed = 0.0f;
 			cam->Front = TargetCoors - cam->Source;
@@ -1767,8 +1765,7 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 	// Shake, LCS position clamps and the water clamp can move Source after the
 	// collision block. Resolve the own vehicle and near plane once more on the
 	// final eye position.
-	if ((freeLookOwns || freeLookReturn.returning || lookState != 0 || car->IsBoat())
-		&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source)) {
+	if (KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source)) {
 		cam->Distance = (TargetCoors - cam->Source).Magnitude();
 		cam->Front = TargetCoors - cam->Source;
 		cam->GetVectorsReadyForRW();
