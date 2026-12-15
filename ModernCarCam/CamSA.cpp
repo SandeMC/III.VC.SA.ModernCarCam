@@ -916,7 +916,7 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 
 		// VC's hidden Y-axis invert option.
 		if (isVC())
-			if (*(bool*)0xA10AF7)
+			if (*(bool*)VCAddress(0xA10AF7))
 				stickY = -stickY;
 	}
 

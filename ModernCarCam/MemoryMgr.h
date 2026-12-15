@@ -30,6 +30,10 @@ enum
 
 extern int gtaversion;
 
+// VC 1.0 address -> Vice City Steam address (0 when the Steam build has no
+// counterpart). Implemented in ModernCarCam.cpp.
+addr VCSteamAddress(addr vc10);
+
 // San Andreas 1.0 US detection. The signature is the prologue of
 // CCam::Process_FollowCar_SA (sub esp, 68h / push esi / mov esi, ecx) at
 // 0x5245B0, which is also the address the mod hooks. Verified against
@@ -37,19 +41,24 @@ extern int gtaversion;
 #define SA_10_US_SIGNATURE_ADDR 0x5245B0
 #define SA_10_US_SIGNATURE      0x5668EC83
 
+inline void DetectGameVersion()
+{
+	if (gtaversion != -1)
+		return;
+	if (*(addr*)0x5C1E75 == 0xB85548EC) gtaversion = III_10;
+	else if (*(addr*)0x5C2135 == 0xB85548EC) gtaversion = III_11;
+	else if (*(addr*)0x5C6FD5 == 0xB85548EC) gtaversion = III_STEAM;
+	else if (*(addr*)0x667BF5 == 0xB85548EC) gtaversion = VC_10;
+	else if (*(addr*)0x667C45 == 0xB85548EC) gtaversion = VC_11;
+	else if (*(addr*)0x666BA5 == 0xB85548EC) gtaversion = VC_STEAM;
+	else if (*(addr*)SA_10_US_SIGNATURE_ADDR == SA_10_US_SIGNATURE) gtaversion = SA_10;
+	else gtaversion = 0;
+}
+
 template<typename T>
 inline T AddressByVersion(addr addressIII10, addr addressIII11, addr addressIIISteam, addr addressvc10, addr addressvc11, addr addressvcSteam, addr addressSA10 = 0)
 {
-	if (gtaversion == -1) {
-		if (*(addr*)0x5C1E75 == 0xB85548EC) gtaversion = III_10;
-		else if (*(addr*)0x5C2135 == 0xB85548EC) gtaversion = III_11;
-		else if (*(addr*)0x5C6FD5 == 0xB85548EC) gtaversion = III_STEAM;
-		else if (*(addr*)0x667BF5 == 0xB85548EC) gtaversion = VC_10;
-		else if (*(addr*)0x667C45 == 0xB85548EC) gtaversion = VC_11;
-		else if (*(addr*)0x666BA5 == 0xB85548EC) gtaversion = VC_STEAM;
-		else if (*(addr*)SA_10_US_SIGNATURE_ADDR == SA_10_US_SIGNATURE) gtaversion = SA_10;
-		else gtaversion = 0;
-	}
+	DetectGameVersion();
 	switch (gtaversion) {
 	case III_10:
 		return (T)addressIII10;
@@ -62,7 +71,7 @@ inline T AddressByVersion(addr addressIII10, addr addressIII11, addr addressIIIS
 	case VC_11:
 		return (T)addressvc11;
 	case VC_STEAM:
-		return (T)addressvcSteam;
+		return (T)(addressvcSteam ? addressvcSteam : VCSteamAddress(addressvc10));
 	case SA_10:
 		return (T)addressSA10;
 	default:
@@ -92,6 +101,13 @@ inline bool
 isSA(void)
 {
 	return gtaversion == SA_10;
+}
+
+// Address for code that cannot use AddressByVersion (raw VC globals and hook
+// sites). On every other build this is just the original VC 1.0 address.
+inline addr VCAddress(addr vc10)
+{
+	return gtaversion == VC_STEAM ? VCSteamAddress(vc10) : vc10;
 }
 
 #define PTRFROMCALL(addr) (uint32_t)(*(uint32_t*)((uint32_t)addr+1) + (uint32_t)addr + 5)

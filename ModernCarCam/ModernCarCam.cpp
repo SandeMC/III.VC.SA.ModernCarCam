@@ -37,6 +37,67 @@
 HMODULE dllModule, hDummyHandle;
 int gtaversion = -1;
 
+// VC 1.0 addresses translated to the Steam executable (piecewise shifts from
+// plugin-sdk/SilentPatch/skygfx tables, verified against the Steam build). Only
+// the addresses that actually change on Steam are listed; everything else
+// falls through to the 1.0 value. Keep this table in sync when a new VC address
+// is added to the mod.
+addr VCSteamAddress(addr vc10) {
+	switch (vc10) {
+	case 0x7E4688: return 0x7E3690; // TheCamera
+	case 0x8100BC: return 0x80F0C4; // RwCamera
+	case 0xA10B4C: return 0xA0FB55; // m_bUseMouse3rdPerson
+	case 0xA10B8A: return 0xA0FB94; // DMAudio
+	case 0x7D18C0: return 0x7D08C8; // ms_testSpherePoint
+	case 0x9B6E58: return 0x9B5E60; // pIgnoreEntity
+	case 0x92D4C8: return 0x92C4D0; // ms_modelInfoPtrs
+	case 0x69C610: return 0x69B610; // m_bDisableMouseSteering
+	case 0x974B2C: return 0x973B34; // m_snTimeInMilliseconds
+	case 0x975424: return 0x97442C; // ms_fTimeStep
+	case 0x7DBCB0: return 0x7DACB8; // CPad::Pads
+	case 0x94D788: return 0x94C790; // NewMouseControllerState
+	case 0x94DD38: return 0x94CD40; // ms_fAspectRatio
+	case 0x94DBD0: return 0x94CBD8; // m_fMouseAccelHorzntl
+	case 0xA10AF7: return 0xA0FAFF; // VC Y-axis invert
+	case 0x68AB70: return 0x689B70; // CarZoomModes table
+	case 0x4D92D0: return 0x4D9190; // ProcessLineOfSight
+	case 0x4D3F40: return 0x4D3E00; // TestSphereAgainstWorld
+	case 0x4D53A0: return 0x4D5260; // FindGroundZFor3DCoord
+	case 0x4D51D0: return 0x4D5090; // FindRoofZFor3DCoord
+	case 0x4D8B00: return 0x4D89C0; // ProcessVerticalLine
+	case 0x4DA560: return 0x4DA420; // GetIsLineOfSightClear
+	case 0x5C2BE0: return 0x5C2A10; // GetWaterLevelNoWaves
+	case 0x64A860: return 0x649810; // RwCameraSetNearClipPlane
+	case 0x5F9DA0: return 0x5F9A00; // cDMAudio::PlayOneShot
+	case 0x4DFA40: return 0x4DF900; // CMatrix::Attach
+	case 0x4DF8F0: return 0x4DF7B0; // CMatrix::UpdateRW
+	case 0x4AAC30: return 0x4AAB00; // GetLookBehindForCar
+	case 0x4AAC00: return 0x4AAAD0; // GetLookBehindForPed
+	case 0x4AAC60: return 0x4AAB30; // GetLookRight
+	case 0x4AAC90: return 0x4AAB60; // GetLookLeft
+	case 0x4AAEB0: return 0x4AAD80; // GetCarGunLeftRight
+	case 0x4AAF00: return 0x4AADD0; // GetCarGunUpDown
+	case 0x4AAA60: return 0x4AA930; // GetCarGunFired
+	case 0x4AAF50: return 0x4AAE20; // GetSteeringUpDown
+	case 0x4AAFD0: return 0x4AAEA0; // GetSteeringLeftRight
+	case 0x4864E3: return 0x4863C3; // CCam::WellBufferMe
+	case 0x483B3B: return 0x483A1B; // FollowCar call 1
+	case 0x483B79: return 0x483A59; // FollowCar call 2
+	case 0x483C3C: return 0x483B1C; // FollowCar call 3
+	case 0x483F92: return 0x483E72; // CCam::LookBehind call
+	case 0x483FDA: return 0x483EBA; // CCam::LookLeft call
+	case 0x48400E: return 0x483EEE; // CCam::LookRight call
+	case 0x57ABAE: return 0x57AA9E; // turret GetCarGunUpDown call
+	case 0x57AB72: return 0x57AA62; // turret GetCarGunLeftRight call
+	case 0x5865B8: return 0x5863E8; // turret GetCarGunLeftRight call 2
+	case 0x5C9877: return 0x5C96A7; // drive-by car block
+	case 0x5C92B0: return 0x5C90E0; // drive-by bike block
+	case 0x5C9607: return 0x5C9437; // drive-by boat block
+	default: return 0;
+	}
+}
+
+
 // isVC() also returns true for Re:LCS.
 bool isReLCS = false;
 
@@ -88,7 +149,7 @@ void InitVanillaCameraEnhanceHooks(void);
 void(*&RwCamera) = *AddressByVersion<void**>(0x72676C, 0, 0, 0x8100BC, 0, 0, 0xB6F97C);
 
 CCameraIII *TheCameraIII = (CCameraIII*)0x6FACF8;
-CCameraVC *TheCameraVC = (CCameraVC*)0x7E4688;
+CCameraVC *TheCameraVC = AddressByVersion<CCameraVC*>(0, 0, 0, 0x7E4688, 0, 0);
 CCameraSA *TheCameraSA = (CCameraSA*)0xB6F028; // SA CCamera singleton
 
 // Actually static member of CCamera
@@ -323,6 +384,21 @@ void registerDebugMenu() {
 // 360-degree drive-by: let the game treat a turret-relative "looking left or
 // right" as a real look direction.
 // ---------------------------------------------------------------------------
+static addr driveByCar, driveByBike, driveByBoat;
+static addr driveByCarLeft, driveByCarRight, driveByCarNone;
+static addr driveByBikeLeft, driveByBikeRight, driveByBikeNone;
+static addr driveByBoatLeft, driveByBoatRight, driveByBoatNone;
+
+static void SetDriveByBlocks(addr car, addr bike, addr boat)
+{
+	driveByCar = car;
+	driveByCarLeft = car + 0x09; driveByCarRight = car + 0x17; driveByCarNone = car + 0x1C;
+	driveByBike = bike;
+	driveByBikeLeft = bike + 0x09; driveByBikeRight = bike + 0x17; driveByBikeNone = bike + 0x1B;
+	driveByBoat = boat;
+	driveByBoatLeft = boat + 0x09; driveByBoatRight = boat + 0x17; driveByBoatNone = boat + 0x1C;
+}
+
 #pragma warning(push)
 #pragma warning(disable: 4740) // the naked asm thunks intentionally flow around inline asm
 namespace BetterDriveBy {
@@ -347,15 +423,15 @@ namespace BetterDriveBy {
 	{
 		if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingLeft || lookingRelativelyLeft)
 		{
-			EAXJMP(0x5C9880)
+			EAXJMP(driveByCarLeft)
 		}
 		else if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingRight || lookingRelativelyRight)
 		{
-			EAXJMP(0x5C988E)
+			EAXJMP(driveByCarRight)
 		}
 		else
 		{
-			EAXJMP(0x5C9893)
+			EAXJMP(driveByCarNone)
 		}
 	}
 
@@ -363,15 +439,15 @@ namespace BetterDriveBy {
 	{
 		if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingLeft || lookingRelativelyLeft)
 		{
-			EAXJMP(0x5C92B9)
+			EAXJMP(driveByBikeLeft)
 		}
 		else if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingRight || lookingRelativelyRight)
 		{
-			EAXJMP(0x5C92C7)
+			EAXJMP(driveByBikeRight)
 		}
 		else
 		{
-			EAXJMP(0x5C92CB)
+			EAXJMP(driveByBikeNone)
 		}
 	}
 
@@ -379,15 +455,15 @@ namespace BetterDriveBy {
 	{
 		if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingLeft || lookingRelativelyLeft)
 		{
-			EAXJMP(0x5C9610)
+			EAXJMP(driveByBoatLeft)
 		}
 		else if (TheCameraVC->Cams[TheCameraVC->ActiveCam].LookingRight || lookingRelativelyRight)
 		{
-			EAXJMP(0x5C961E)
+			EAXJMP(driveByBoatRight)
 		}
 		else
 		{
-			EAXJMP(0x5C9623)
+			EAXJMP(driveByBoatNone)
 		}
 	}
 }
@@ -594,6 +670,7 @@ DllMain(HINSTANCE hInst, DWORD reason, LPVOID)
 {
 	if (reason == DLL_PROCESS_ATTACH) {
 		dllModule = hInst;
+		DetectGameVersion();
 
 		LoadSettings();
 
@@ -622,50 +699,53 @@ DllMain(HINSTANCE hInst, DWORD reason, LPVOID)
 				InjectHook(0x56409D, 0x5640AB, PATCH_JUMP);
 				InjectHook(0x564090, BetterDriveBy::LookingLeftOrRightIII, PATCH_JUMP);
 			}
-		// VC
-		} else if (*(DWORD*)0x667BF5 == 0xB85548EC) {
+		// VC 1.0 and VC Steam
+		} else if (gtaversion == VC_10 || gtaversion == VC_STEAM) {
 
-			// checks for settings file name (gta_lcs.set in this case)
-			isReLCS = *(DWORD*)0x68CFCC == 0x2E73636C;
+			// checks for settings file name (gta_lcs.set in this case); Re:LCS is 1.0 based
+			isReLCS = gtaversion == VC_10 && *(DWORD*)0x68CFCC == 0x2E73636C;
 
-			InjectHook(0x4864E3, &WellBufferMe, PATCH_JUMP);
-			InjectHook(0x483B3B, &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
-			InjectHook(0x483B79, &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
-			InjectHook(0x483C3C, &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
+			SetDriveByBlocks(VCAddress(0x5C9877), VCAddress(0x5C92B0), VCAddress(0x5C9607));
+
+			InjectHook(VCAddress(0x4864E3), &WellBufferMe, PATCH_JUMP);
+			InjectHook(VCAddress(0x483B3B), &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
+			InjectHook(VCAddress(0x483B79), &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
+			InjectHook(VCAddress(0x483C3C), &CCamVC::Process_FollowCar_SA_VC, PATCH_NOTHING);
 
 			// Smooth the game's own look behind/left/right when SmoothSideView is on.
 			InitVanillaLookHooks(true, false);
 
-			// Prevent game from overwriting cam->FOV to 70.0f every frame (allows dynamic FOV and custom base FOV)
-			Nop(0x47fb22, 10);
+			// Prevent game from overwriting cam->FOV to 70.0f every frame (allows dynamic FOV and custom base FOV).
+			// The Steam build has no counterpart for the 1.0 store.
+			if (VCAddress(0x47fb22))
+				Nop(VCAddress(0x47fb22), 10);
 
 			if (modernDriveBy) {
-				InjectHook(0x5C9885, 0x5C9893, PATCH_JUMP);
-				InjectHook(0x5C9877, BetterDriveBy::LookingLeftOrRightVC, PATCH_JUMP);
-				InjectHook(0x5C92BE, 0x5C92CB, PATCH_JUMP);
-				InjectHook(0x5C92B0, BetterDriveBy::LookingLeftOrRightBikesVC, PATCH_JUMP);
-				InjectHook(0x5C9615, 0x5C9623, PATCH_JUMP);
-				InjectHook(0x5C9607, BetterDriveBy::LookingLeftOrRightBoatsVC, PATCH_JUMP);
+				InjectHook(driveByCar + 0x0E, driveByCarNone, PATCH_JUMP);
+				InjectHook(driveByCar, BetterDriveBy::LookingLeftOrRightVC, PATCH_JUMP);
+				InjectHook(driveByBike + 0x0E, driveByBike + 0x1B, PATCH_JUMP);
+				InjectHook(driveByBike, BetterDriveBy::LookingLeftOrRightBikesVC, PATCH_JUMP);
+				InjectHook(driveByBoat + 0x0E, driveByBoatNone, PATCH_JUMP);
+				InjectHook(driveByBoat, BetterDriveBy::LookingLeftOrRightBoatsVC, PATCH_JUMP);
 			}
 
 			if (modernTurretControl) {
 				// To block original rhino-firetruck turret movement
-				InjectHook(0x57ABAE, &CPad::FakeCarGunUpDown, PATCH_NOTHING);
-				InjectHook(0x57AB72, &CPad::FakeCarGunLeftRight, PATCH_NOTHING);
-				InjectHook(0x5865B8, &CPad::FakeCarGunLeftRight, PATCH_NOTHING);
+				InjectHook(VCAddress(0x57ABAE), &CPad::FakeCarGunUpDown, PATCH_NOTHING);
+				InjectHook(VCAddress(0x57AB72), &CPad::FakeCarGunLeftRight, PATCH_NOTHING);
+				InjectHook(VCAddress(0x5865B8), &CPad::FakeCarGunLeftRight, PATCH_NOTHING);
 			}
 
 			// Vehicle-specific zoom tables are only patched for non-vanilla
 			// distance profiles. The vanilla profile leaves the game's table
 			// untouched so the Widescreen Fix keeps control of it and the two
 			// mods do not fight over the same values.
-			if (distanceProfile != PROFILE_VANILLA) {
+			const addr zoomTableAddr = VCAddress(0x68AB70);
+			if (distanceProfile != PROFILE_VANILLA && zoomTableAddr) {
 				const float* zoomTable = (distanceProfile == PROFILE_CUSTOM) ? CarZoomModesCustom :
 					((distanceProfile == PROFILE_LCS) ? CarZoomModesLCS : CarZoomModesSA);
-				for (int i = 0; i < 15; i++) {
-					addr a = 0x68AB70 + i * sizeof(float);
-					Patch(a, zoomTable[i]);
-				}
+				for (int i = 0; i < 15; i++)
+					Patch(zoomTableAddr + i * sizeof(float), zoomTable[i]);
 			}
 		// SA
 		} else if (*(DWORD*)SA_10_US_SIGNATURE_ADDR == SA_10_US_SIGNATURE) {
