@@ -65,21 +65,25 @@ still pending (no game install is used by the agent):
   the vanilla trailing hold and the normal return pace (all engines);
 - aircraft look-behind is allowed with CameraAnchoring 0; left/right stay
   disabled on aircraft because those keys yaw;
-- the VC-table string distance has a car-length shrink floor, and the boat
-  free-look orbit keeps a constant radius; CameraAnchoring on non-vanilla
-  distance profiles uses the selected distance table;
+- the boat free-look orbit keeps a constant radius; CameraAnchoring on
+  non-vanilla distance profiles uses the selected distance table;
 - LCS/VCS boat free-look uses the SA pitch limit, not the LCS follow limit;
-- free-look collision checks map objects with a small-prop filter (III/VC by
-  model name, SA by generated name-hash list plus a size fallback), always runs,
-  and has a conservative ground clamp; the own-vehicle footprint push now
-  applies to cars, bikes, boats and aircraft; the near-plane sphere ignores the
-  player's own vehicle during free look;
+- free-look collision checks buildings and objects (not dummies, matching the
+  authentic LOS) with a small-prop filter (III/VC by model name plus size
+  fallback, SA by generated name-hash list plus size fallback; vehicles/peds
+  excluded and flat slabs kept blocking); on the filtered III/VC path
+  `ignoreSomeObjects=true` makes the game skip ordinary objects while
+  camera-important ones still block; the own-vehicle push keeps a top face for
+  cars (never pushes further under) and includes a visual margin; there is no vertical roof clamp (it misinterpreted bridge decks
+  and overhangs); the own-vehicle footprint push applies during free look and
+  the near-plane sphere includes the player's own vehicle (no step toward it on
+  a target-car hit); a final AABB-distance near-plane clamp runs after water and
+  shake so a building/ground hit cannot mask the car;
 - the vanilla follow string no longer collapses toward the car when it moves
   toward the camera (that was the VC-table windscreen approach);
-- `PitchTilt = 0` is authoritative and disables both slope-tilt directions even
-  when `PitchTiltUphill`/`Downhill` are set; profile defaults are untouched;
-- a roof clamp lowers the camera under a low ceiling instead of leaving it on
-  the slab;
+- `PitchTilt = 0` is authoritative and disables both slope-tilt directions and
+  the SA max-alpha slope terms, even when `PitchTiltUphill`/`Downhill` are set;
+  profile defaults are untouched;
 - traffic pass-by wobble is for cars/motorcycles only; `IsBicycleVehicle`
   explicitly excludes the BMX/MTB ids and names even if a mod types one as a
   motorcycle;

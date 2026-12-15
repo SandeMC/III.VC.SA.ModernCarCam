@@ -508,6 +508,7 @@ static bool ModelNameLooksLikeCameraProp(const char* name) {
 		"lamppost", "streetlight", "trafficlight", "trafficcone", "traffic",
 		"bollard", "pole", "hydrant", "bench", "mailbox", "newsstand",
 		"busstop", "shelter", "tree", "palm", "bush", "hedge", "plant",
+		"veg", "leaf", "branch", "trunk",
 		"sign", "billboard", "fence", "railing", "barrier", "cone", "bin",
 		"trash", "rubbish", "dumpster", "phone", "atm", "wires"
 	};
@@ -537,25 +538,38 @@ bool IsSACameraPropModelHash(uint32 hash);
 // through. III/VC expose the model name; SA's CBaseModelInfo does not, so SA
 // uses the generated name-hash list first and the collision-box volume as a
 // fallback for custom models.
+inline bool EntitySizeLooksLikeCameraProp(CEntity* entity) {
+	if (!entity || entity->IsVehicle() || entity->IsPed())
+		return false;
+	const CVector size = EntityColModelSize(entity);
+	if (size.x <= 0.0f || size.y <= 0.0f || size.z <= 0.0f)
+		return false;
+	const float volume = size.x * size.y * size.z;
+	const float longest = max(size.x, max(size.y, size.z));
+	// A flat slab (a ceiling, bridge or roof) is not a street prop even when
+	// its volume is small. Keep thin/flat structures blocking.
+	const float minHorizontal = min(size.x, size.y);
+	if (size.z < 0.5f || size.z < minHorizontal * 0.5f)
+		return false;
+	return volume <= 8.0f && longest <= 25.0f;
+}
+
 inline bool EntityLooksLikeCameraProp(CEntity* entity) {
 	if (!entity)
 		return false;
 
 	if (!isSA()) {
 		CBaseModelInfo* modelInfo = CModelInfo::GetModelInfo(EntityGetModelIndex(entity));
-		return modelInfo ? ModelNameLooksLikeCameraProp(modelInfo->m_name) : false;
+		if (modelInfo && ModelNameLooksLikeCameraProp(modelInfo->m_name))
+			return true;
+		return EntitySizeLooksLikeCameraProp(entity);
 	}
 
 	CBaseModelInfo* modelInfo = CModelInfo::GetModelInfo(EntityGetModelIndex(entity));
 	if (modelInfo && IsSACameraPropModelHash(*(uint32*)((addr)modelInfo + 0x4)))
 		return true;
 
-	const CVector size = EntityColModelSize(entity);
-	if (size.x <= 0.0f || size.y <= 0.0f || size.z <= 0.0f)
-		return false;
-	const float volume = size.x * size.y * size.z;
-	const float longest = max(size.x, max(size.y, size.z));
-	return volume <= 8.0f && longest <= 25.0f;
+	return EntitySizeLooksLikeCameraProp(entity);
 }
 
 // Camera line of sight with the prop filter. skipProps is used for the free
@@ -569,11 +583,12 @@ inline bool CameraProcessLineOfSight(const CVector& from, const CVector& to,
 	CColPoint& colPoint, CEntity*& entity, bool checkVehicles, bool skipProps,
 	bool ignoreSeeThrough, bool ignoreSomeObjects)
 {
-	// ignoreSomeObjects is deliberately not forwarded on the filtered path: on
-	// VC its true value makes the engine skip map objects, which is exactly the
-	// pass-through this helper is fixing. SA maps the same argument slot to
-	// ignoreCamera, which must stay false for camera collision. The unfiltered
-	// path keeps the VC caller's value so the normal rear view is unchanged.
+	// ignoreSomeObjects is true on the filtered III/VC path: this makes the game
+	// skip ordinary map objects such as trees, fences and lampposts when prop
+	// collision is off, while objects flagged camera-important (bridge decks,
+	// ceilings) still block. On SA the same argument is ignoreCamera, which must
+	// stay false; the SA prop filter below handles it by model name/hash and
+	// shape.
 
 	if (!skipProps) {
 		return WorldClass::ProcessLineOfSight(from, to, colPoint, entity,
@@ -590,7 +605,7 @@ inline bool CameraProcessLineOfSight(const CVector& from, const CVector& to,
 	CVector start = from;
 	for (int i = 0; i < 16; ++i) {
 		if (!WorldClass::ProcessLineOfSight(start, to, colPoint, entity,
-			true, checkVehicles, false, true, false, ignoreSeeThrough, false))
+			true, checkVehicles, false, true, false, ignoreSeeThrough, isSA() ? false : true))
 			return false;
 
 		if (!EntityLooksLikeCameraProp(entity))
@@ -623,32 +638,44 @@ inline bool KeepCameraOutOfOwnVehicle(VehicleClass* car, CVector& source) {
 		DotProduct(delta, car->GetUp()));
 
 	const float margin = 0.15f;
-	if (local.z > box.max.z + margin)
+	const float topMargin = car->IsBoat() ? margin : 0.45f;
+	if (local.z > box.max.z + topMargin)
 		return false;
 	if (local.x < box.min.x - margin || local.x > box.max.x + margin)
 		return false;
 	if (local.y < box.min.y - margin || local.y > box.max.y + margin)
 		return false;
 
-	// Push out through the nearest side of the hull footprint. This also
-	// handles a camera that is already below the hull: it must not look up
-	// through the boat.
+	// Push out through the nearest face. For cars the top face is included so
+	// pitching down through the roof lifts the camera over it instead of
+	// teleporting sideways when the eye crosses the box top. The bottom face is
+	// never chosen: a camera already under the car is pushed horizontally out
+	// of the footprint, not further down. Boats keep the horizontal hull push.
 	const float dxMin = local.x - (box.min.x - margin);
 	const float dxMax = (box.max.x + margin) - local.x;
 	const float dyMin = local.y - (box.min.y - margin);
 	const float dyMax = (box.max.y + margin) - local.y;
 
 	float best = dxMin;
-	float target = box.min.x - margin;
-	bool useX = true;
-	if (dxMax < best) { best = dxMax; target = box.max.x + margin; useX = true; }
-	if (dyMin < best) { best = dyMin; target = box.min.y - margin; useX = false; }
-	if (dyMax < best) { best = dyMax; target = box.max.y + margin; useX = false; }
+	int mode = 0; // 0 = -X, 1 = +X, 2 = -Y, 3 = +Y, 4 = top
+	if (dxMax < best) { best = dxMax; mode = 1; }
+	if (dyMin < best) { best = dyMin; mode = 2; }
+	if (dyMax < best) { best = dyMax; mode = 3; }
+	if (!car->IsBoat()) {
+		const float dzTop = (box.max.z + topMargin) - local.z;
+		if (dzTop < best) { best = dzTop; mode = 4; }
+	}
 
-	if (useX)
-		local.x = target;
+	if (mode == 0)
+		local.x = box.min.x - margin;
+	else if (mode == 1)
+		local.x = box.max.x + margin;
+	else if (mode == 2)
+		local.y = box.min.y - margin;
+	else if (mode == 3)
+		local.y = box.max.y + margin;
 	else
-		local.y = target;
+		local.z = box.max.z + topMargin;
 
 	source = car->GetPosition()
 		+ car->GetRight() * local.x
@@ -657,18 +684,6 @@ inline bool KeepCameraOutOfOwnVehicle(VehicleClass* car, CVector& source) {
 	return true;
 }
 
-// Keep the camera below a low ceiling. The line-of-sight clamp can leave the
-// camera sitting on the ceiling slab (looking along it) in garages and tunnels;
-// lowering it under the roof keeps the car in view.
-template<class WorldClass>
-inline bool KeepCameraBelowRoof(CVector& source, const CVector& target, float clearance = 0.2f) {
-	bool found = false;
-	const float roofZ = WorldClass::FindRoofZFor3DCoord(source.x, source.y, target.z + 0.1f, &found);
-	if (!found || source.z <= roofZ - clearance)
-		return false;
-	source.z = roofZ - clearance;
-	return true;
-}
 
 // Keep a little clearance above the ground and pull the near plane in.
 
@@ -1070,6 +1085,46 @@ struct CameraFreeLookReturn
 
 // RwCamera near clip; defined in ModernCarCam.cpp.
 void* RwCameraSetNearClipPlane(void* camera, float nearClip);
+
+// Clamp the near plane so the near-plane frustum cannot cut into the player's
+// own vehicle even when the eye point is already outside the collision box.
+// TestSphereAgainstWorld returns only the first hit (buildings before vehicles),
+// so a ground/wall hit can mask the car; this uses the vehicle box directly and
+// an inverted distance test: the sphere centre moves toward the target by N and
+// its radius grows by K*N, so N < distance/(1+K) guarantees no intersection.
+template<class VehicleClass, class ColModelClass>
+inline void ClampNearPlaneToOwnVehicle(VehicleClass* car, const CVector& source,
+	float fov, float margin = 0.35f)
+{
+	ColModelClass* col = (ColModelClass*)car->GetColModel();
+	if (!col)
+		return;
+	const auto& box = col->boundingBox;
+	const CVector delta = source - car->GetPosition();
+	const CVector local(
+		DotProduct(delta, car->GetRight()),
+		DotProduct(delta, car->GetForward()),
+		DotProduct(delta, car->GetUp()));
+
+	const float minX = box.min.x - margin, maxX = box.max.x + margin;
+	const float minY = box.min.y - margin, maxY = box.max.y + margin;
+	const float minZ = box.min.z - margin, maxZ = box.max.z + margin;
+	float dx = 0.0f, dy = 0.0f, dz = 0.0f;
+	if (local.x < minX) dx = minX - local.x;
+	else if (local.x > maxX) dx = local.x - maxX;
+	if (local.y < minY) dy = minY - local.y;
+	else if (local.y > maxY) dy = local.y - maxY;
+	if (local.z < minZ) dz = minZ - local.z;
+	else if (local.z > maxZ) dz = local.z - maxZ;
+	const float distance = sqrtf(dx * dx + dy * dy + dz * dz);
+	if (distance <= 0.0001f)
+		return;
+	const float k = tanf(fov * DEGTORAD(0.5f)) * GetAspectRatio() * 1.1f;
+	const float safe = distance / (1.0f + k) * 0.9f;
+	const float nearClip = GetNearPlane();
+	if (safe < nearClip)
+		RwCameraSetNearClipPlane(RwCamera, max(0.05f, safe));
+}
 
 // ---------------------------------------------------------------------------
 // Settings / profiles / debug menu entry points

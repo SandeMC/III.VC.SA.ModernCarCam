@@ -830,12 +830,18 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 							float a6g = 1.2f + carCol->boundingBox.max.x;
 							v200 = a6g / cos(max(0.0f, HALFPI - v88));
 						}
-						maxAlphaAllowed = cos(cam->Beta - (car->GetForward().Heading() - HALFPI)) * atan2f(car->GetForward().z, car->GetForward().Magnitude2D())
-							+ atan2f(TargetCoors.z - car->GetPosition().z + GetHeightAboveRoad(car, ColModelClass), v200 * 1.2f);
-						if (isCar && GetWheelsOnGround(car) > 1
-							&& fabsf(DotProduct(car->m_vecTurnSpeed, car->GetForward())) < 0.05f)
-						{
-							maxAlphaAllowed += cosf(cam->Beta - (car->GetForward().Heading() - HALFPI) + HALFPI) * atan2f(car->GetRight().z, car->GetRight().Magnitude2D());
+						maxAlphaAllowed = atan2f(TargetCoors.z - car->GetPosition().z + GetHeightAboveRoad(car, ColModelClass), v200 * 1.2f);
+						// The terrain-slope terms here change the allowed pitch
+						// with the slope even when slope tilt is off. They are part
+						// of the tilt feature: gate them with it so PitchTilt = 0
+						// truly leaves the camera pitch alone.
+						if (tiltEnabled) {
+							maxAlphaAllowed += cos(cam->Beta - (car->GetForward().Heading() - HALFPI)) * atan2f(car->GetForward().z, car->GetForward().Magnitude2D());
+							if (isCar && GetWheelsOnGround(car) > 1
+								&& fabsf(DotProduct(car->m_vecTurnSpeed, car->GetForward())) < 0.05f)
+							{
+								maxAlphaAllowed += cosf(cam->Beta - (car->GetForward().Heading() - HALFPI) + HALFPI) * atan2f(car->GetRight().z, car->GetRight().Magnitude2D());
+							}
 						}
 					}
 				}
@@ -1642,8 +1648,12 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 
 		// The camera's target vehicle is ignored by the line above, which is
 		// right for normal follow distances but lets free look push the camera
-		// under or into the car/bike. Push it out of the body footprint.
-		if (KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source)) {
+		// under or into the car/bike. Only do the push while a look owns the
+		// view (or for boats, where the normal camera also sits close to the
+		// hull); pushing during ordinary follow made the camera pop when the
+		// car went over a bridge or steep slope.
+		if ((freeLookOwns || freeLookReturn.returning || lookState != 0 || car->IsBoat())
+			&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source)) {
 			cam->Distance = (TargetCoors - cam->Source).Magnitude();
 			cam->DistanceSpeed = 0.0f;
 			cam->Front = TargetCoors - cam->Source;
@@ -1653,15 +1663,17 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 		float nearClip = GetNearPlane();
 		float radius = tanf(cam->FOV * 0.017453292f * 0.5f) * GetAspectRatio() * 1.1f;
 
-		// If the camera intersects a surface the view can see through the world;
-		// nudge the camera out. SA and LCS unroll this loop. The target vehicle
-		// is ignored while the mod owns the look (and for boats), otherwise a
-		// close free-look camera is pushed around by its own bike/car.
-		const bool lookOwns = freeLookOwns || freeLookReturn.returning;
-		CEntity* nearPlaneIgnore = (lookOwns || car->IsBoat()) ? (CEntity*)car : nil;
-		for (int i = 0;
-			i <= 5 && WorldClass::TestSphereAgainstWorld((nearClip * cam->Front) + cam->Source, radius * nearClip, nearPlaneIgnore, true, checkProps, false, checkProps, false, false);
-			i++) {
+		// If the near-plane sphere intersects a surface the view can see through
+		// the world; shrink the near plane. The player's own vehicle must be in
+		// this test (as in the vanilla follow camera): free look can put the
+		// near plane inside the cabin even when the eye point is just outside the
+		// collision box. Do not use the 0.1 near-plane step toward the target for
+		// the target vehicle, since that steps the eye into the car.
+		for (int i = 0; i <= 5; ) {
+			CEntity* nearHit = WorldClass::TestSphereAgainstWorld((nearClip * cam->Front) + cam->Source,
+				radius * nearClip, nil, true, true, false, checkProps, false, false);
+			if (!nearHit)
+				break;
 
 			CVector surfaceCamDist = ms_testSpherePoint.point - cam->Source;
 			CVector v52 = DotProduct(surfaceCamDist, cam->Front) * cam->Front;
@@ -1674,11 +1686,16 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 			if (nearClip > v86)
 				RwCameraSetNearClipPlane(RwCamera, v86);
 
-			if (v86 == 0.1f)
+			// The step toward the target is discontinuous when the first hit
+			// switches between the ground and the target car as the pitch
+			// changes. Do not use it while a mod-owned look owns the camera.
+			const bool lookOwns = freeLookOwns || freeLookReturn.returning;
+			if (v86 == 0.1f && !lookOwns && nearHit != (CEntity*)car)
 				cam->Source += (TargetCoors - cam->Source) * 0.3f;
 
 			nearClip = GetNearPlane();
 			radius = tanf(cam->FOV * 0.017453292f * 0.5f) * GetAspectRatio() * 1.1f;
+			++i;
 		}
 
 		// Last-resort ground clamp for the mod-owned look. Only rescue a camera
@@ -1697,9 +1714,10 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 			}
 		}
 
-		// A low ceiling used to leave the camera sitting on the slab, looking
-		// along it. Put it under the roof instead; the car stays in view.
-		if (KeepCameraBelowRoof<WorldClass>(cam->Source, TargetCoors))
+		// The near-plane loop can move the camera back into the target body (it
+		// steps toward the target). Re-apply the body push after it.
+		if ((freeLookOwns || freeLookReturn.returning || lookState != 0 || car->IsBoat())
+			&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
 			cam->Distance = (TargetCoors - cam->Source).Magnitude();
 	}
 
@@ -1745,6 +1763,17 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 		cam->Front = TargetCoors - cam->Source;
 		cam->GetVectorsReadyForRW();
 	}
+
+	// Shake, LCS position clamps and the water clamp can move Source after the
+	// collision block. Resolve the own vehicle and near plane once more on the
+	// final eye position.
+	if ((freeLookOwns || freeLookReturn.returning || lookState != 0 || car->IsBoat())
+		&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source)) {
+		cam->Distance = (TargetCoors - cam->Source).Magnitude();
+		cam->Front = TargetCoors - cam->Source;
+		cam->GetVectorsReadyForRW();
+	}
+	ClampNearPlaneToOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source, cam->FOV);
 
 	lookingRelativelyLeft = false;
 	lookingRelativelyRight = false;

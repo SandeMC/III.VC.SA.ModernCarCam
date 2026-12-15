@@ -32,10 +32,12 @@ constexpr float BoatMaxHeightUp = 15.0f;
 // on the line clamp alone, which leaves the camera sitting on the surface it hit
 // and lets the near plane cut into walls (the view then shows the void). This
 // pass tests a sphere in front of the camera, pulls the near plane in, and steps
-// the camera back out of any surface it is already intersecting.
+// the camera back out of any surface it is already intersecting. The target
+// vehicle is included in the sphere test (as in the vanilla follow camera);
+// when it is hit, shrink the near plane but do not step the eye into the car.
 template<class WorldClass>
 static void PushCameraOutOfNearGeometry(CVector& source, const CVector& target, float fov,
-	CEntity* ignoreEntity, bool checkProps)
+	bool checkProps)
 {
 	CVector lookDir = target - source;
 	if (lookDir.MagnitudeSqr() <= 0.000001f)
@@ -44,10 +46,11 @@ static void PushCameraOutOfNearGeometry(CVector& source, const CVector& target, 
 
 	float nearClip = GetNearPlane();
 	float radius = tanf(fov * DEGTORAD(0.5f)) * GetAspectRatio() * 1.1f;
-	for (int i = 0;
-		i <= 5 && WorldClass::TestSphereAgainstWorld(nearClip * lookDir + source,
-			radius * nearClip, ignoreEntity, true, false, false, checkProps, false, true);
-		i++) {
+	for (int i = 0; i <= 5; ) {
+		CEntity* hit = WorldClass::TestSphereAgainstWorld(nearClip * lookDir + source,
+			radius * nearClip, nil, true, true, false, checkProps, false, true);
+		if (!hit)
+			break;
 
 		const CVector surfaceCamDist = ms_testSpherePoint.point - source;
 		const CVector along = DotProduct(surfaceCamDist, lookDir) * lookDir;
@@ -58,13 +61,15 @@ static void PushCameraOutOfNearGeometry(CVector& source, const CVector& target, 
 			dist = 0.1f;
 		if (nearClip > dist)
 			RwCameraSetNearClipPlane(RwCamera, dist);
-		if (dist == 0.1f)
-			source += (target - source) * 0.3f;
+		// No step toward the target here: this pass is mod-added, and stepping
+		// only when a surface first enters the minimum near plane produced a
+		// visible jump as the pitch crossed that threshold.
 
 		nearClip = GetNearPlane();
 		radius = tanf(fov * DEGTORAD(0.5f)) * GetAspectRatio() * 1.1f;
 		lookDir = target - source;
 		lookDir.Normalise();
+		++i;
 	}
 }
 
@@ -606,7 +611,7 @@ Process_BehindBoat_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleClass* 
 	// Near-plane collision, so docks, bridges and other geometry the boat camera
 	// backs into cannot be clipped through. Props are ignored for the free camera
 	// and the side view, as in the car engine.
-	PushCameraOutOfNearGeometry<WorldClass>(cam->Source, TargetCoors, cam->FOV, (CEntity*)car,
+	PushCameraOutOfNearGeometry<WorldClass>(cam->Source, TargetCoors, cam->FOV,
 		cameraPropCollision && !lookOwns && !freeLookReturn.returning && !sideOwnsBeta);
 
 	// Free-look pitch can point the boat camera downwards past the surface;
@@ -851,8 +856,7 @@ Process_BehindBoat_VC(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, 
 
 		// Near-plane collision, so the boat camera cannot clip through docks,
 		// bridges or walls behind it.
-		PushCameraOutOfNearGeometry<WorldClass>(cam->Source, TargetCoors, cam->FOV,
-			(CEntity*)car, !skipProps);
+		PushCameraOutOfNearGeometry<WorldClass>(cam->Source, TargetCoors, cam->FOV, !skipProps);
 
 		// The line-of-sight above ignores the player's own vehicle, so a low
 		// free-look angle can put the camera under the hull or into the body.
@@ -1610,8 +1614,7 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 			bool camClear = true;
 
 			if (!tiltEnabled) {
-				if (carAlpha < -0.01f)
-					carAlpha = -0.01f;
+				carAlpha = 0.0f;
 			} else if (carAlpha > 0.0f) {
 				float hi = (tiltUphill > 0.0f) ? 0.35f : DEGTORAD(89.0f);
 				carAlpha = clamp(carAlpha, 0.0f, hi) * tiltDownhill;
@@ -1893,16 +1896,14 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 		}
 		pIgnoreEntity = nil;
 
-		PushCameraOutOfNearGeometry<WorldClass>(cam->Source, TargetCoors, cam->FOV,
-			(CEntity*)car, checkProps);
+		PushCameraOutOfNearGeometry<WorldClass>(cam->Source, TargetCoors, cam->FOV, checkProps);
 
 		// The line-of-sight ignores the player's own vehicle. Free look can put
 		// the camera inside it or under it; push it out of the body footprint.
-		if (KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
-			cam->Distance = (TargetCoors - cam->Source).Magnitude();
-
-		// Keep the camera under a low ceiling instead of on top of it.
-		if (KeepCameraBelowRoof<WorldClass>(cam->Source, TargetCoors))
+		// Only while a look owns the view, so ordinary follow on a bridge/steep
+		// slope is not pushed sideways by the box test.
+		if ((freeLookOwns || modLookActive || modLookReturning || freeLookReturn.returning)
+			&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
 			cam->Distance = (TargetCoors - cam->Source).Magnitude();
 	}
 
@@ -1914,13 +1915,24 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 		bool foundGround = false;
 		const float groundZ = WorldClass::FindGroundZFor3DCoord(cam->Source.x, cam->Source.y, TargetCoors.z + 2.0f, &foundGround);
 		if (foundGround) {
-			if (cam->Source.z < groundZ + 0.25f)
-				cam->Source.z = groundZ + 0.25f;
-			const float clearance = cam->Source.z - groundZ;
-			if (clearance < DefaultNearClip)
-				RwCameraSetNearClipPlane(RwCamera, max(0.05f, clearance - 0.05f));
+			// Only a floor below the car is a ground surface. At the camera's
+			// x/y above a low ceiling FindGroundZ returns the slab itself; lifting
+			// the camera to it left it stuck on/above the ceiling.
+			if (groundZ < TargetCoors.z - 0.1f) {
+				if (cam->Source.z < groundZ + 0.25f)
+					cam->Source.z = groundZ + 0.25f;
+				const float clearance = cam->Source.z - groundZ;
+				if (clearance < DefaultNearClip)
+					RwCameraSetNearClipPlane(RwCamera, max(0.05f, clearance - 0.05f));
+			}
 		}
 	}
+
+	// The ground clamp above can move the camera into the body after the earlier
+	// push; do the own-vehicle push once more at the end.
+	if ((freeLookOwns || modLookActive || modLookReturning || freeLookReturn.returning)
+		&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
+		cam->Distance = (TargetCoors - cam->Source).Magnitude();
 
 	// ---- VCS camera shake ----
 	// Ported from ThirteenAG's WidescreenFixesPack
@@ -2014,6 +2026,13 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 			trafficImpulseTime -= ms_fTimeStep * TimeStepToSeconds;
 		}
 	}
+
+	// KeepCameraAboveWater can raise Source after the collision block; resolve
+	// the own vehicle and near plane once more on the final eye position.
+	if ((freeLookOwns || modLookActive || modLookReturning || freeLookReturn.returning)
+		&& KeepCameraOutOfOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source))
+		cam->Distance = (TargetCoors - cam->Source).Magnitude();
+	ClampNearPlaneToOwnVehicle<VehicleClass, ColModelClass>(car, cam->Source, cam->FOV);
 
 	cam->Front = TargetCoors - cam->Source;
 	cam->Front.Normalise();
