@@ -39,6 +39,11 @@ behaviour is an ini option layered on top of the authentic III / VC / SA camera.
   game array addresses that FLA can relocate (notably
   `CModelInfo::ms_modelInfoPtrs`; FLA's Apply ID Limit patch moves it).
   Read the live pointer from the game code instead.
+- Vice City Steam support: `AddressByVersion` translates a VC 1.0 address
+  automatically when the VC Steam slot is 0, using `VCSteamAddress` (defined in
+  ModernCarCam.cpp). Raw VC addresses use `VCAddress`. Keep the translation
+  table updated for any new VC address; 1.0 paths keep their original values.
+  VC Steam has no runtime address verifier or log.
 - `Profile = Game` on SA uses the SA follow camera; on III/VC it uses the
   authentic vanilla engine. LCS/VCS/IV use `CamSA.cpp` even on III/VC because
   `CameraAnchoring` is 0 for them.

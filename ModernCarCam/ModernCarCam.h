@@ -906,7 +906,7 @@ inline float GetAspectRatio() {
 	if (isSA())
 		return *(float*)0xC3EFA4; // CDraw::ms_fAspectRatio (SA 1.0 US)
 	else if (isVC())
-		return *(float*)0x94DD38; // CDraw::ms_fAspectRatio
+		return *(float*)VCAddress(0x94DD38); // CDraw::ms_fAspectRatio
 	else {
 		static float aspectRatio = 0.0f;
 		static bool gotTheAR = false;
@@ -922,7 +922,7 @@ inline float GetAspectRatio() {
 
 inline float GetMouseAccel(CCameraVC *camera) {
 	UNREFERENCED_PARAMETER(camera);
-	return *(float*)0x94DBD0; // CCamera::m_fMouseAccelHorzntl
+	return *(float*)VCAddress(0x94DBD0); // CCamera::m_fMouseAccelHorzntl
 }
 
 inline float GetMouseAccel(CCameraIII *camera) {

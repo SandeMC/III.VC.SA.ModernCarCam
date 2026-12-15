@@ -137,7 +137,7 @@ static void ReadBoatFreeLookInput(CameraClass* TheCamera, CamClass* cam, CPad* p
 
 	if (GInputPadInHands() && padSettings.InvertLook)
 		stickY = -stickY;
-	if (isVC() && *(bool*)0xA10AF7)
+	if (isVC() && *(bool*)VCAddress(0xA10AF7))
 		stickY = -stickY;
 
 	// Exponential smoothing so the gamepad camera does not feel rough.
@@ -371,12 +371,17 @@ static void __fastcall HookLookRight(void* cam) {
 
 void InitVanillaLookHooks(bool vc, bool iii) {
     if (vc) {
-        gLookBehind = (VanillaLookFn)0x4851C7; // CCam::LookBehind (VC 1.0)
-        gLookLeft = (VanillaLookFn)0x484B00;   // CCam::LookLeft
-        gLookRight = (VanillaLookFn)0x4843E5;  // CCam::LookRight
-        InjectHook(0x483F92, &HookLookBehind, PATCH_NOTHING); // calls in CCam::Process
-        InjectHook(0x483FDA, &HookLookLeft, PATCH_NOTHING);
-        InjectHook(0x48400E, &HookLookRight, PATCH_NOTHING);
+        // Read the original targets from the calls in CCam::Process so the same
+        // code handles VC 1.0 and VC Steam without a separate target table.
+        const addr lookBehindCall = VCAddress(0x483F92);
+        const addr lookLeftCall = VCAddress(0x483FDA);
+        const addr lookRightCall = VCAddress(0x48400E);
+        ExtractCall(&gLookBehind, lookBehindCall);
+        ExtractCall(&gLookLeft, lookLeftCall);
+        ExtractCall(&gLookRight, lookRightCall);
+        InjectHook(lookBehindCall, &HookLookBehind, PATCH_NOTHING);
+        InjectHook(lookLeftCall, &HookLookLeft, PATCH_NOTHING);
+        InjectHook(lookRightCall, &HookLookRight, PATCH_NOTHING);
     } else if (iii) {
         gLookBehind = (VanillaLookFn)0x458600; // CCam::LookBehind (III 1.0)
         gLookLeft = (VanillaLookFn)0x458C40;   // CCam::LookLeft
@@ -1238,7 +1243,7 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 		const bool ginputHasPad = GInputPadInHands();
 		if (ginputHasPad && padSettings.InvertLook)
 			stickY = -stickY;
-		if (vc && *(bool*)0xA10AF7)
+		if (vc && *(bool*)VCAddress(0xA10AF7))
 			stickY = -stickY;
 
 		// Exponential smoothing so the gamepad camera does not feel rough.
