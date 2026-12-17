@@ -135,7 +135,14 @@ static void ReadBoatFreeLookInput(CameraClass* TheCamera, CamClass* cam, CPad* p
 	if ((pad->GetLookLeft() || pad->GetLookRight()) && (smoothSideView || disableSideView))
 		stickX = 0.0f;
 
-	if (GInputPadInHands() && padSettings.InvertLook)
+	// On the keyboard "Turret/Lean Up/Down" writes RightStickY. It must not
+	// also drive the free camera: on planes and bikes it is vehicle pitch/lean.
+	// Only a real pad's right stick looks up and down (GInput tells them apart).
+	const bool ginputHasPadBoat = GInputPadInHands();
+	if ((ginputLoaded == 2) ? !ginputHasPadBoat : m_bUseMouse3rdPerson)
+		stickY = 0.0f;
+
+	if (ginputHasPadBoat && padSettings.InvertLook)
 		stickY = -stickY;
 	if (isVC() && *(bool*)VCAddress(0xA10AF7))
 		stickY = -stickY;
@@ -1207,11 +1214,11 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 	}
 
 	// ---- Free-look (gamepad right stick + the game's own keyboard look keys) ----
-	// GetCarGun(LR/UD) is the turret/right-stick axis. III/VC feed the game's
-	// own keyboard look/turret keys into it too (VC: Look left/right; III: Turret
-	// left/right; both: Turret/Lean up/down), so reading it gives the keyboard
-	// free-look for free, driven exactly like the right stick. III/VC have no
-	// free camera of their own, so the vertical axis is no longer zeroed out.
+	// GetCarGun(LR/UD) is the turret/right-stick axis. The keyboard Turret/Lean
+	// Up-Down actions feed the same RightStickY, so on a plane/bike they would
+	// make the camera pitch while the keys pitch/lean the vehicle. The vertical
+	// axis is therefore only read for a real pad (mouse/keyboard players look
+	// vertically with the mouse); horizontal look keys still work.
 	if (mouseFreeLook && !GetDisablePlayerControls(pad) && nextDirectionIsForward && !disableSideLook) {
 		float stickX = -(float)pad->GetCarGunLeftRight();
 		float stickY = (float)pad->GetCarGunUpDown();
@@ -1240,7 +1247,12 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 		if ((pad->GetLookLeft() || pad->GetLookRight()) && (smoothSideView || disableSideLook || disableSideView))
 			stickX = 0.0f;
 
+		// On the keyboard "Turret/Lean Up/Down" writes RightStickY; on planes
+		// and bikes that is vehicle pitch/lean, not a camera axis. Only a real
+		// pad's right stick should look up and down (GInput tells them apart).
 		const bool ginputHasPad = GInputPadInHands();
+		if ((ginputLoaded == 2) ? !ginputHasPad : m_bUseMouse3rdPerson)
+			stickY = 0.0f;
 		if (ginputHasPad && padSettings.InvertLook)
 			stickY = -stickY;
 		if (vc && *(bool*)VCAddress(0xA10AF7))
@@ -1537,7 +1549,14 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 	// ---- Camera height / pitch (WorkOutCamHeight) ----
 	{
 		const CVector forward = car->GetForward();
-		float carSlope = LimitRadianAngle(GetATanOfXY(forward.Magnitude2D(), forward.z));
+		// WorkOutCamHeight's slope tilt is terrain tilt: for a car the forward
+		// vector is the road slope, but a plane's forward vector is its flight
+		// attitude. Tilting the camera with that made pitch/Lean Up-Down swing
+		// the view to the sky or the ground while flying. Planes keep the level
+		// camera pitch; helicopters keep their own speed/flight-height logic.
+		float carSlope = isPlane
+			? 0.0f
+			: LimitRadianAngle(GetATanOfXY(forward.Magnitude2D(), forward.z));
 		float deltaBeta = LimitRadianAngle(cam->Beta - TargetOrientation);
 		// Dead-zone: ignore shallow slopes so flat roads cannot jitter the camera.
 		// The threshold is subtracted, so the tilt grows smoothly from zero as the

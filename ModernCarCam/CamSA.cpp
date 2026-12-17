@@ -811,7 +811,7 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 	if (fixTheBug || car->m_vecMoveSpeed.MagnitudeSqr() < 0.04f)
 		if (distanceProfile != PROFILE_LCS || car->m_modelIndex != FireTruk)
 			if (!isBike || GetMysteriousWheelRelatedThingBike(car) > 3)
-				if (!isHeli && (!isPlane || GetWheelsOnGround(car))) {
+				if (!isHeli && !isPlane) {
 					CVector out = CrossProduct(car->GetForward(), CVector(0.0f, 0.0f, 1.0f));
 					out.Normalise();
 					CVector v173 = CrossProduct(out, car->GetForward());
@@ -897,17 +897,20 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 
 	// On aircraft (helicopters, planes, the RC Baron) the look-left/right keys
 	// yaw/rudder the vehicle, so they must not drive the free camera there either.
+	// The Skimmer is the exception: its side-look keys are real camera controls.
 	// With the side view disabled entirely, the side-look keys are left to the
 	// game/manual drive-by mod instead of also driving the free camera.
 	if ((disableSideLook || disableSideView) && (pad->GetLookLeft() || pad->GetLookRight()))
 		stickX = 0.0f;
 
-	// SA gates this on m_bUseMouse3rdPerson so num2/num8 do not move the camera
-	// with Keyboard & Mouse controls; checking the actual pad state works better
-	// with GInput. On SA the vertical axis is always read, so the pad can look up
-	// and down.
+	// On the keyboard the game folds "Turret/Lean Up/Down" into RightStickY.
+	// On a plane/bike those keys are the vehicle's pitch/lean controls, not a
+	// camera axis, so a mouse/keyboard player must not get both. This is the
+	// same mouse third-person gate the vanilla SA follow camera uses; a real
+	// pad's right stick still looks up and down (GInput tells them apart).
 	const bool ginputHasPad = GInputPadInHands();
-	if (!isSA() && (ginputLoaded == 2 ? !ginputHasPad : m_bUseMouse3rdPerson))
+	const bool usingMouseAxis = (ginputLoaded == 2) ? !ginputHasPad : m_bUseMouse3rdPerson;
+	if (usingMouseAxis)
 		stickY = 0.0f;
 	else {
 		// GInput does not hook the VC Y-axis invert option, so apply it here.

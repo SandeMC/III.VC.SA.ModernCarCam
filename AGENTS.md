@@ -70,7 +70,10 @@ still pending (no game install is used by the agent):
   the vanilla trailing hold and the normal return pace (all engines);
 - look-behind is allowed on aircraft with CameraAnchoring 0; side look is
   disabled on helicopters and RC Baron (the keys yaw/turn them) but allowed on
-  planes, including the Skimmer (VC 190 / SA 460);
+  planes, including the Skimmer (VC 190 / SA 460); keyboard Turret/Lean
+  Up-Down no longer drives camera vertical on mouse/keyboard controls, planes
+  no longer use their flight attitude as terrain slope tilt, and the SA
+  near-car pitch-limit block skips planes so aircraft pitch does not clamp/jump;
 - the boat free-look orbit keeps a constant radius; CameraAnchoring on
   non-vanilla distance profiles uses the selected distance table;
 - LCS/VCS boat free-look uses the SA pitch limit, not the LCS follow limit;
