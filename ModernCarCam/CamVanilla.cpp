@@ -1570,6 +1570,7 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 				carSlope -= (carSlope > 0.0f ? pitchTiltMinAngle : -pitchTiltMinAngle);
 		}
 		float carAlpha = -carSlope * cosf(deltaBeta);
+		const float rawSlopeCarAlpha = carAlpha;
 		const float length = (cam->Source - TargetCoors).Magnitude2D();
 
 		// Slope tilt strengths: pitchTilt is the master; the uphill/downhill
@@ -1616,6 +1617,14 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 				carAlpha = clamp(carAlpha, -0.35f, 0.0f) * tiltUphill;
 			}
 
+			// PitchTilt = 0 disables the cosmetic slope tilt, not the camera's
+			// road clearance on a descending ramp/bridge exit. Without any
+			// lift the trailing camera stays level and sits low against the
+			// rising road behind the car. Keep a capped downhill clearance for
+			// ordinary cars/bikes while master tilt is off.
+			if (pitchTilt <= 0.0f && !isHeli && !isPlane && (isCar || isBike) && rawSlopeCarAlpha > 0.0f)
+				carAlpha = max(carAlpha, clamp(rawSlopeCarAlpha, 0.0f, 0.35f));
+
 			if (cam->ResetStatics)
 				cam->Alpha = carAlpha;
 
@@ -1645,6 +1654,12 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 			} else {
 				carAlpha = clamp(carAlpha, -0.35f, 0.0f) * tiltUphill;
 			}
+
+			// Same physical clearance as the VC path: with master slope tilt
+			// off, a descending car/bike still keeps a capped downhill lift so
+			// the camera does not stay level/low on a bridge exit.
+			if (pitchTilt <= 0.0f && (isCar || isBike) && rawSlopeCarAlpha > 0.0f)
+				carAlpha = max(carAlpha, clamp(rawSlopeCarAlpha, 0.0f, 0.35f));
 
 			if (cam->ResetStatics)
 				cam->Alpha = carAlpha;
@@ -1839,6 +1854,15 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 		if (fabsf(LimitRadianAngle(TargetOrientation - cam->Beta)) > PI - maxDiffBeta && movingForward && TheCamera->m_uiTransitionState == 0)
 			cam->m_bFixingBeta = true;
 
+		// Native RotCamIfInFrontCar: when every look key is up and the game still
+		// reports the look that just ended, snap Beta back behind the car this
+		// frame. The outer CCam::Process updates DirectionWasLooking only after
+		// this function runs. Only the native path needs this; the smooth side
+		// view owns its own return and DisableSideView removes the look entirely.
+		if (!smoothSideView && !disableSideView && !modLookActive && lookNow == 0 &&
+		    cam->DirectionWasLooking != LOOKING_FORWARD)
+			TheCamera->m_bCamDirectlyBehind = true;
+
 		bool setBeta = TheCamera->m_bCamDirectlyBehind || TheCamera->m_bCamDirectlyInFront || TheCamera->m_bUseTransitionBeta;
 		float stiffness = max(0.0f, cameraStiffness) * max(0.0f, cameraAnchoring);
 
@@ -1850,7 +1874,8 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 			cam->LookingBehind = pedAimCamera ? false : (lookNow == 1);
 			cam->LookingLeft = pedAimCamera ? false : (lookNow == 2);
 			cam->LookingRight = pedAimCamera ? false : (lookNow == 3);
-		} else if ((cam->m_bFixingBeta || setBeta) && !freeLookOwns && !freeLookReturn.returning && !reverseLookActive && nextDirectionIsForward) {
+		} else if ((cam->m_bFixingBeta || setBeta) && !freeLookOwns && !freeLookReturn.returning && !reverseLookActive &&
+		           (nextDirectionIsForward || TheCamera->m_bCamDirectlyBehind)) {
 			WellBufferMe(TargetOrientation, &cam->Beta, &cam->BetaSpeed, 0.15f * stiffness, 0.007f * stiffness, true);
 			if (TheCamera->m_bCamDirectlyBehind)
 				cam->Beta = TargetOrientation;

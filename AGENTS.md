@@ -93,12 +93,24 @@ still pending (no game install is used by the agent):
   clip through them;
 - the vanilla follow string no longer collapses toward the car when it moves
   toward the camera (that was the VC-table windscreen approach);
-- `PitchTilt = 0` is authoritative and disables both slope-tilt directions and
-  the SA max-alpha slope terms, even when `PitchTiltUphill`/`Downhill` are set;
+- `PitchTilt = 0` disables the optional cosmetic slope tilt in both directions
+  even when `PitchTiltUphill`/`Downhill` are set; the authentic SA max-alpha
+  road geometry and a capped downhill road-clearance lift for ordinary
+  cars/bikes remain so bridge exits do not keep the camera level and low;
   profile defaults are untouched;
 - traffic pass-by wobble is for cars/motorcycles only; `IsBicycleVehicle`
   explicitly excludes the BMX/MTB ids and names even if a mod types one as a
   motorcycle;
+- free-look returns use the real behind-the-car/travel rest yaw as Beta's
+  destination, so `CameraResetOrder = 0` really returns pitch and yaw together
+  whenever CameraAnchoring is 0; the native III/VC look left/right/behind
+  release latches the behind restart again so the camera is not left side/back;
+- switching profiles in the debug menu replays every ini layer (features,
+  multipliers, offsets, [Custom], per-car) without overriding the selected
+  profile, and re-evaluates the VC native zoom-table patch (restoring the game
+  table for Vanilla); `KeyboardFreeLook = 0` suppresses the shared keyboard/pad
+  axis when GInput is unavailable instead of always leaving keyboard free-look
+  on;
 - `CameraResetOrder` remains the only reset-order knob; `CameraResetFromStop`
   tunes only the pull-away rate, while normal driving returns are unaffected.
 

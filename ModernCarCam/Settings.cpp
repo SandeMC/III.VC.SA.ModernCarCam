@@ -529,6 +529,8 @@ static void LoadCarCameraSections(const char* iniPath)
 	}
 }
 
+static void ApplyIniSettings(const char* iniPath);
+
 void LoadSettings()
 {
 	char iniPath[MAX_PATH];
@@ -569,6 +571,20 @@ void LoadSettings()
 		cameraProfile = PROFILE_GAME_MATCHED;
 	}
 
+	ApplyIniSettings(iniPath);
+}
+
+// Reapply the current profile's defaults and every ini layer from the already
+// located ini, without re-reading [General] Profile. The debug menu changes
+// cameraProfile at runtime and owns that selection.
+void ReloadProfileSettings()
+{
+	if (g_iniPath[0])
+		ApplyIniSettings(g_iniPath);
+}
+
+static void ApplyIniSettings(const char* iniPath)
+{
 	applyProfile(cameraProfile, isVC());
 
 	// Individual table overrides. They follow the main Profile unless set.

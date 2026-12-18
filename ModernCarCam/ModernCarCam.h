@@ -315,14 +315,15 @@ inline bool GInputPadInHands() {
 
 // Whether the keyboard look/turret keys may drive the vehicle free camera. The
 // game folds the keyboard keys and the analogue stick into the same right-stick
-// axis, so GInput is consulted to tell a pad from a keyboard: with the toggle off
-// the axis is only read while a pad is in the player's hands. Without GInput the
-// two cannot be told apart, so the toggle is left alone.
+// axis, so GInput is consulted to tell a pad from a keyboard: with the toggle
+// off the axis is only read while a pad is in the player's hands. Without
+// GInput the two cannot be told apart, so an explicit off must suppress the
+// shared axis instead of silently keeping keyboard free-look on.
 inline bool KeyboardFreeLookAxisEnabled() {
 	if (keyboardFreeLook)
 		return true;
 	if (ginputLoaded != 2)
-		return true;
+		return false;
 	return GInputPadInHands();
 }
 
@@ -1166,6 +1167,7 @@ inline void ClampNearPlaneToOwnVehicle(VehicleClass* car, const CVector& source,
 
 void applyProfile(ModernProfile profile, bool vc);
 void LoadSettings();
+void ReloadProfileSettings();
 void OnGInputSettingsReload();
 void registerDebugMenu();          // III/VC wrapper: registers the menu, then runs the game's debug-text-buffer init
 void registerDebugMenuEntries();   // one-time registration into debugmenu.dll (all three games)

@@ -355,14 +355,42 @@ float &ms_fTimeStep = *AddressByVersion<float*>(0x8E2CB4, 0, 0, 0x975424, 0, 0, 
 bool lookingRelativelyLeft = false;
 bool lookingRelativelyRight = false;
 
+// Vice City's native zoom table is read outside the mod's replacement follow
+// camera too. It used to be patched once at startup, so a debug-menu profile
+// switch could leave an old Custom/profile table active. Keep the startup
+// values and re-evaluate the patch whenever the effective distance profile
+// changes; the vanilla profile restores the game table.
+static float vcZoomTableOriginal[15];
+static bool vcZoomTableSaved = false;
+void UpdateVCZoomTablePatch(void) {
+	if (!isVC())
+		return;
+	addr tableAddress = VCAddress(0x68AB70);
+	if (!tableAddress)
+		return;
+	if (!vcZoomTableSaved) {
+		memcpy(vcZoomTableOriginal, (void*)tableAddress, sizeof(vcZoomTableOriginal));
+		vcZoomTableSaved = true;
+	}
+	if (distanceProfile == PROFILE_VANILLA) {
+		memcpy((void*)tableAddress, vcZoomTableOriginal, sizeof(vcZoomTableOriginal));
+		return;
+	}
+	const float* zoomTable = (distanceProfile == PROFILE_CUSTOM) ? CarZoomModesCustom :
+		((distanceProfile == PROFILE_LCS) ? CarZoomModesLCS : CarZoomModesSA);
+	for (int i = 0; i < 15; i++)
+		Patch(tableAddress + i * sizeof(float), zoomTable[i]);
+}
+
 void onMasterProfileChange(void) {
-	applyProfile(cameraProfile, isVC());
+	// Reapply the selected profile AND every ini layer (features, multipliers,
+	// offsets, [Custom], per-car). Calling applyProfile alone discarded the ini
+	// overrides, which is why returning to Custom in the debug menu lost them.
+	ReloadProfileSettings();
+	UpdateVCZoomTablePatch();
 	// The menu edits the engine variables in place; the unit shadows need to
-	// follow the values applyProfile() just reset.
+	// follow the values the reload just set.
 	syncDebugMenuShadows();
-	// Per-car entries start from the global settings, so rebuild them against
-	// the profile applyProfile() just applied.
-	ReloadPerCarCameraSections();
 }
 
 // ---------------------------------------------------------------------------
@@ -739,14 +767,9 @@ DllMain(HINSTANCE hInst, DWORD reason, LPVOID)
 			// Vehicle-specific zoom tables are only patched for non-vanilla
 			// distance profiles. The vanilla profile leaves the game's table
 			// untouched so the Widescreen Fix keeps control of it and the two
-			// mods do not fight over the same values.
-			const addr zoomTableAddr = VCAddress(0x68AB70);
-			if (distanceProfile != PROFILE_VANILLA && zoomTableAddr) {
-				const float* zoomTable = (distanceProfile == PROFILE_CUSTOM) ? CarZoomModesCustom :
-					((distanceProfile == PROFILE_LCS) ? CarZoomModesLCS : CarZoomModesSA);
-				for (int i = 0; i < 15; i++)
-					Patch(zoomTableAddr + i * sizeof(float), zoomTable[i]);
-			}
+			// mods do not fight over the same values. The same helper reruns on
+			// a debug-menu profile switch and translates the address on VC Steam.
+			UpdateVCZoomTablePatch();
 		// SA
 		} else if (*(DWORD*)SA_10_US_SIGNATURE_ADDR == SA_10_US_SIGNATURE) {
 

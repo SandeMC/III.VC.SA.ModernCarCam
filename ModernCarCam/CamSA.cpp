@@ -795,8 +795,14 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 		targetBeta -= TWOPI;
 
 	// The angle the follow camera will hold when the player is not looking.
-	// The free-look return uses it as the destination for both axes.
-	const float followTargetBeta = targetBeta;
+	// The free-look return uses it as the destination for both axes. Do not use
+	// targetBeta above: while free-looking it is anchored to the live looked
+	// direction, so a return would barely move Beta and only undo the pitch.
+	// Behind the travel direction while moving, behind the car when stationary
+	// (the same rest angle the side-look return uses).
+	const float followTargetBeta = (car->m_vecMoveSpeed.Magnitude2D() <= 0.02f)
+		? (car->GetForward().Heading() - HALFPI)
+		: (car->m_vecMoveSpeed.Heading() - HALFPI);
 
 	float carPosChange = (TargetCoors - m_aTargetHistoryPosTwo).Magnitude();
 	// The vanilla follow string used to collapse newDistance to carPosChange
@@ -831,17 +837,16 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 							v200 = a6g / cos(max(0.0f, HALFPI - v88));
 						}
 						maxAlphaAllowed = atan2f(TargetCoors.z - car->GetPosition().z + GetHeightAboveRoad(car, ColModelClass), v200 * 1.2f);
-						// The terrain-slope terms here change the allowed pitch
-						// with the slope even when slope tilt is off. They are part
-						// of the tilt feature: gate them with it so PitchTilt = 0
-						// truly leaves the camera pitch alone.
-						if (tiltEnabled) {
-							maxAlphaAllowed += cos(cam->Beta - (car->GetForward().Heading() - HALFPI)) * atan2f(car->GetForward().z, car->GetForward().Magnitude2D());
-							if (isCar && GetWheelsOnGround(car) > 1
-								&& fabsf(DotProduct(car->m_vecTurnSpeed, car->GetForward())) < 0.05f)
-							{
-								maxAlphaAllowed += cosf(cam->Beta - (car->GetForward().Heading() - HALFPI) + HALFPI) * atan2f(car->GetRight().z, car->GetRight().Magnitude2D());
-							}
+						// These are the authentic SA follow-camera geometry terms
+						// (the upper pitch bound that keeps the trailing camera
+						// clear of the road/body on ramps), not the optional slope
+						// tilt. Keep them active even when PitchTilt is off; the
+						// cosmetic tilt is the separate camPitchTilt block below.
+						maxAlphaAllowed += cos(cam->Beta - (car->GetForward().Heading() - HALFPI)) * atan2f(car->GetForward().z, car->GetForward().Magnitude2D());
+						if (isCar && GetWheelsOnGround(car) > 1
+							&& fabsf(DotProduct(car->m_vecTurnSpeed, car->GetForward())) < 0.05f)
+						{
+							maxAlphaAllowed += cosf(cam->Beta - (car->GetForward().Heading() - HALFPI) + HALFPI) * atan2f(car->GetRight().z, car->GetRight().Magnitude2D());
 						}
 					}
 				}
