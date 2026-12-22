@@ -105,12 +105,16 @@ still pending (no game install is used by the agent):
   destination, so `CameraResetOrder = 0` really returns pitch and yaw together
   whenever CameraAnchoring is 0; the native III/VC look left/right/behind
   release latches the behind restart again so the camera is not left side/back;
-- switching profiles in the debug menu replays every ini layer (features,
-  multipliers, offsets, [Custom], per-car) without overriding the selected
-  profile, and re-evaluates the VC native zoom-table patch (restoring the game
-  table for Vanilla); `KeyboardFreeLook = 0` suppresses the shared keyboard/pad
-  axis when GInput is unavailable instead of always leaving keyboard free-look
-  on;
+- debug profile switching previews the built-in defaults of any profile other
+  than the ini-selected one; Custom always reloads the ini layers, and returning
+  to the ini-selected profile (including Custom) replays every ini layer
+  (features, multipliers, offsets, [Custom], per-car) without overriding the
+  selected profile, and re-evaluates the VC native zoom-table patch (restoring
+  the game table for Vanilla);
+  `KeyboardFreeLook = 0` suppresses the shared keyboard/pad axis when GInput is
+  unavailable instead of always leaving keyboard free-look on; the SA prop hash
+  list and III/VC name filter include `bustopm` (model id 389, CRC
+  0x1F885AFF) so bus stops are treated like other props;
 - `CameraResetOrder` remains the only reset-order knob; `CameraResetFromStop`
   tunes only the pull-away rate, while normal driving returns are unaffected.
 

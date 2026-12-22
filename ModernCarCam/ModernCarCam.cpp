@@ -383,13 +383,12 @@ void UpdateVCZoomTablePatch(void) {
 }
 
 void onMasterProfileChange(void) {
-	// Reapply the selected profile AND every ini layer (features, multipliers,
-	// offsets, [Custom], per-car). Calling applyProfile alone discarded the ini
-	// overrides, which is why returning to Custom in the debug menu lost them.
-	ReloadProfileSettings();
+	// A non-ini profile is a debug preview of its own defaults. Returning to
+	// the ini-selected profile (including Custom) replays all ini layers.
+	ApplyDebugProfileSelection(cameraProfile, isVC());
 	UpdateVCZoomTablePatch();
 	// The menu edits the engine variables in place; the unit shadows need to
-	// follow the values the reload just set.
+	// follow the values the selection/reload just set.
 	syncDebugMenuShadows();
 }
 

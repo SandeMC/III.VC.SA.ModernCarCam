@@ -18,6 +18,7 @@
 
 // User-facing profile and the resolved internal table selectors.
 ModernProfile cameraProfile = PROFILE_GAME_MATCHED;
+ModernProfile iniCameraProfile = PROFILE_GAME_MATCHED;
 CameraProfileType masterProfile = PROFILE_VANILLA;
 CameraProfileType distanceProfile = PROFILE_VANILLA;
 CameraProfileType fovProfile = PROFILE_VANILLA;
@@ -571,6 +572,7 @@ void LoadSettings()
 		cameraProfile = PROFILE_GAME_MATCHED;
 	}
 
+	iniCameraProfile = cameraProfile;
 	ApplyIniSettings(iniPath);
 }
 
@@ -581,6 +583,27 @@ void ReloadProfileSettings()
 {
 	if (g_iniPath[0])
 		ApplyIniSettings(g_iniPath);
+}
+
+// Debug-menu profile switch. Previewing a profile other than the one selected
+// in the ini should show that profile's built-in defaults, not every global
+// [Features]/[Multipliers] override (those made all profiles look identical).
+// Returning to the ini-selected profile (including Custom) restores the full
+// ini layer, custom camera shape, offsets and per-car sections.
+void ApplyDebugProfileSelection(ModernProfile selected, bool vc)
+{
+	cameraProfile = selected;
+	// Custom is defined by the ini's [Custom]/[Features]/[Multipliers] layers,
+	// so it always reloads them even when the ini's default Profile was another
+	// preset. Other non-default profiles are previews of their own defaults.
+	if (selected == iniCameraProfile || selected == PROFILE_CUSTOM_CAM) {
+		ReloadProfileSettings();
+		return;
+	}
+	applyProfile(selected, vc);
+	// Keep the original debug-preview behaviour for per-car sections; they are
+	// rebuilt from the selected profile's defaults plus explicit [Car*] keys.
+	ReloadPerCarCameraSections();
 }
 
 static void ApplyIniSettings(const char* iniPath)

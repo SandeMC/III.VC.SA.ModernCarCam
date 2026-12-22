@@ -92,6 +92,7 @@ enum ModernProfile : int8_t {
 };
 
 extern ModernProfile cameraProfile;
+extern ModernProfile iniCameraProfile;   // profile selected by [General] Profile; switching away previews presets, returning restores ini layers
 extern CameraProfileType masterProfile;
 extern CameraProfileType distanceProfile;
 extern CameraProfileType fovProfile;
@@ -523,7 +524,7 @@ static bool ModelNameLooksLikeCameraProp(const char* name) {
 	static const char* const keywords[] = {
 		"lamppost", "streetlight", "trafficlight", "trafficcone", "traffic",
 		"bollard", "pole", "hydrant", "bench", "mailbox", "newsstand",
-		"busstop", "shelter", "tree", "palm", "bush", "hedge", "plant",
+		"busstop", "bustop", "shelter", "tree", "palm", "bush", "hedge", "plant",
 		"veg", "leaf", "branch", "trunk",
 		"sign", "billboard", "fence", "railing", "barrier", "cone", "bin",
 		"trash", "rubbish", "dumpster", "phone", "atm", "wires"
@@ -1168,6 +1169,7 @@ inline void ClampNearPlaneToOwnVehicle(VehicleClass* car, const CVector& source,
 void applyProfile(ModernProfile profile, bool vc);
 void LoadSettings();
 void ReloadProfileSettings();
+void ApplyDebugProfileSelection(ModernProfile selected, bool vc);
 void OnGInputSettingsReload();
 void registerDebugMenu();          // III/VC wrapper: registers the menu, then runs the game's debug-text-buffer init
 void registerDebugMenuEntries();   // one-time registration into debugmenu.dll (all three games)
