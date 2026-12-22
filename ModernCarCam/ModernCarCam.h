@@ -98,6 +98,46 @@ extern CameraProfileType distanceProfile;
 extern CameraProfileType fovProfile;
 extern CameraProfileType anglesProfile;
 
+// Engine choice for Profile = Custom on III/VC. Auto keeps the established
+// Custom default (the vanilla string engine); Follow selects the SA follow
+// engine. San Andreas always uses Follow because it has no string engine.
+enum CustomCameraEngine : int8_t {
+	CUSTOM_ENGINE_AUTO = 0,
+	CUSTOM_ENGINE_VANILLA = 1,
+	CUSTOM_ENGINE_FOLLOW = 2
+};
+extern int8_t customCameraEngine;
+
+// The III/VC "camera on a string" engine belongs to the profiles that use the
+// vanilla camera tables (Game/III/VC/Enhanced/Custom). LCS/VCS/IV/SA always use
+// the SA-style follow engine. The live CameraAnchoring value scales stiffness
+// inside whichever engine is selected; it must not swap engines when it
+// crosses zero.
+inline bool UseVanillaCameraEngine(bool sa, CameraProfileType master,
+	ModernProfile profile, int8_t customEngine) {
+	if (sa)
+		return false;
+	if (profile == PROFILE_CUSTOM_CAM) {
+		if (customEngine == CUSTOM_ENGINE_VANILLA)
+			return true;
+		if (customEngine == CUSTOM_ENGINE_FOLLOW)
+			return false;
+		// Auto: preserve the established Custom default on III/VC.
+		return true;
+	}
+	return master == PROFILE_VANILLA;
+}
+
+// Anchoring scales independently inside each engine: the vanilla string engine
+// uses it directly (1 = rigid, 0 = free float); the SA follow engine keeps its
+// normal follow stiffness at 0 and tightens as anchoring rises.
+inline float VanillaAnchorStiffnessScale(float anchoring) {
+	return max(0.0f, anchoring);
+}
+inline float FollowAnchorStiffnessScale(float anchoring) {
+	return 1.0f + max(0.0f, anchoring);
+}
+
 // Feature and tuning state. Every "effect strength" below is a multiplier:
 //   1.0  = the profile's default strength (the way the feature shipped before)
 //   0.0  = off

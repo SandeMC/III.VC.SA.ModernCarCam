@@ -187,6 +187,8 @@ void registerDebugMenuEntries(void)
 	DebugMenuAddVar("ModernCarCam|Top-down", "Clearance (m)", &topDownClearance, nil, 0.5f, 0.0f, 60.0f);
 
 	// --- Custom camera shape (Profile = Custom) ---
+	static const char *customEngineNames[] = { "Auto", "Vanilla", "SA follow" };
+	DebugMenuAddInt8("ModernCarCam|Custom camera", "Engine", (int8_t*)&customCameraEngine, nil, 1, 0, 2, customEngineNames);
 	DebugMenuAddVar("ModernCarCam|Custom camera", "Distance near (m)", &customDistNear,
 		[]() { buildCustomCameraTables(); }, 0.05f, -20.0f, 30.0f);
 	DebugMenuAddVar("ModernCarCam|Custom camera", "Distance mid (m)", &customDistMid,

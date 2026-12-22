@@ -25,7 +25,7 @@ behaviour is an ini option layered on top of the authentic III / VC / SA camera.
 - `ModernCarCam/CamVanilla.cpp` - authentic III/VC "on a string" and behind-boat
   cameras, plus the III/VC native-look hook chain.
 - `ModernCarCam/CamSA.cpp` - SA-style follow camera used by SA, LCS, VCS and IV
-  profiles (and by any profile with `CameraAnchoring = 0` on III/VC).
+  profiles (and by Profile = Custom with `CustomEngine = Follow` on III/VC).
 - `ModernCarCam/Profiles.cpp` - profile defaults and the camera distance/angle
   tables. `Settings.cpp` - ini parsing, per-car overrides. `Profiles.cpp` values
   are the baseline; `[Features]`/`[Multipliers]` override them.
@@ -46,14 +46,15 @@ behaviour is an ini option layered on top of the authentic III / VC / SA camera.
   VC Steam has no runtime address verifier or log.
 - `Profile = Game` on SA uses the SA follow camera; on III/VC it uses the
   authentic vanilla engine. LCS/VCS/IV use `CamSA.cpp` even on III/VC because
-  `CameraAnchoring` is 0 for them.
+  their profiles select the follow engine, independent of `CameraAnchoring`.
 - The LCS/VCS camera tables intentionally carry LCS limits. Limits that are
   correct for the follow camera (e.g. the LCS boat max pitch) are not
   automatically the right limits for the mod's free-look; check both paths.
 - `MouseFreeLook`, `SmoothSideView`, `DisableSideView`, `CameraCollisionProps`,
   `KeepCameraOverWater`, `ReverseCamera`, `CameraResetOrder`,
-  `CameraResetFromStop` and `CameraReset*Time` are the existing knobs. Document
-  any new knob in both `III.VC.SA.ModernCarCam.ini` and `README.md`.
+  `CameraResetFromStop`, `CameraReset*Time` and `[Custom] CustomEngine` are the
+  existing knobs. Document any new knob in both `III.VC.SA.ModernCarCam.ini` and
+  `README.md`.
 - Do not push, publish, tag or open a pull request. Commit local checkpoints
   only.
 
@@ -93,6 +94,14 @@ still pending (no game install is used by the agent):
   clip through them;
 - the vanilla follow string no longer collapses toward the car when it moves
   toward the camera (that was the VC-table windscreen approach);
+- engine family is fixed by profile (not by CameraAnchoring): Game/III/VC/
+  Enhanced use the vanilla string engine on III/VC, SA/LCS/VCS/IV use the SA
+  follow engine, and Profile = Custom selects with `[Custom] CustomEngine =
+  Auto|Vanilla|Follow` (Auto keeps the vanilla string default; SA always
+  Follow). `CameraAnchoring` scales stiffness inside the active engine: directly
+  in the vanilla string engine (0 = free float, 1 = rigid), and as
+  `1 + anchoring` follow-stiffness scale in the SA engine (0 = normal follow);
+  crossing zero no longer swaps engines;
 - `PitchTilt = 0` disables the optional cosmetic slope tilt in both directions
   even when `PitchTiltUphill`/`Downhill` are set; the authentic SA max-alpha
   road geometry and a capped downhill road-clearance lift for ordinary

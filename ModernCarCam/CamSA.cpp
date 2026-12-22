@@ -183,10 +183,11 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 			+ CVector(0.0f, 0.0f, cameraDriverOffset.z);
 	}
 
-	// San Andreas has no "on a string" vehicle mode, so anchoring is ignored
-	// there; the SA follow camera always runs. cameraAnchoring > 0 selects the
-	// rigid anchor (its magnitude scales the anchor stiffness).
-	bool useAnchoring = !isSA() && cameraAnchoring > 0.0f;
+	// San Andreas has no "on a string" vehicle mode, so the engine is always the
+	// SA follow camera there. On III/VC the profile family (or the Custom
+	// profile's CustomEngine choice) selects the engine; CameraAnchoring only
+	// scales stiffness inside that engine. Crossing zero must not swap engines.
+	bool useAnchoring = UseVanillaCameraEngine(isSA(), masterProfile, cameraProfile, customCameraEngine);
 	if (useAnchoring) {
 		RunVanillaAnchor<CamClass, CameraClass, VehicleClass, WorldClass, ColModelClass>(
 			TheCamera, cam, car, adjustedTarget, TargetOrientation);
@@ -765,7 +766,8 @@ Process_FollowCar_SA(CameraClass* TheCamera, CamClass* cam, VehicleClass* car, c
 		desiredRightHeading -= TWOPI;
 
 	float profileStiffness = (masterProfile == PROFILE_LCS) ? 0.4f : 0.25f;
-	float stiffnessMult = profileStiffness * max(0.0f, cameraStiffness);
+	float stiffnessMult = profileStiffness * max(0.0f, cameraStiffness) *
+		FollowAnchorStiffnessScale(cameraAnchoring);
 
 	// Heading follow strength. 1.0 is the profile's normal follow; lower values
 	// make the camera hold its yaw longer before swinging in behind the car (the

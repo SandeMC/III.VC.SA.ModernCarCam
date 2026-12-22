@@ -42,6 +42,8 @@ Enhanced also turns on the smooth side view and sets the drive-by defaults it sh
 
 IV is an approximation of IVs feel applied on top of the SA camera; its exact distances and angles can be dialed manually.
 
+Custom uses the camera shape from the `[Custom]` section. On GTA III / Vice City, `CustomEngine` selects the engine for Custom: `Auto` keeps the established vanilla string engine, `Vanilla` explicitly picks it, and `Follow` picks the SA-style follow engine. On San Andreas Custom always uses the SA follow engine. `CameraAnchoring` scales stiffness inside whichever engine is active instead of swapping engines at zero.
+
 ## Features
 
 - One profile for the whole camera, with optional per-feature overrides
@@ -64,7 +66,7 @@ IV is an approximation of IVs feel applied on top of the SA camera; its exact di
 - Bike passenger height option
 - Elastic string stretch from San Andreas as an option
 - A configurable traffic pass-by wobble for cars and motorcycles (from 36 on the game's speed scale by default), disabled on bicycles, boats and aircraft
-- Adjustable stiffness, anchoring and height
+- Adjustable stiffness, anchoring (scaled independently inside each camera engine) and height
 - Enhanced reverse driving camera, with an adjustable delay before it swings
 
 ## Debug menu

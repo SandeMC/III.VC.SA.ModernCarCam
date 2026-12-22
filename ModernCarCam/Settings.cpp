@@ -54,6 +54,7 @@ float dynamicSpeedFOVDecay = 0.0f;        // set by applyProfile
 float cameraReturnSpeed = 1.0f;
 float cameraReturnTime = 0.5f;
 int8_t cameraResetOrder = 0;            // 0 = both axes, 1 = vertical first, 2 = horizontal first
+int8_t customCameraEngine = CUSTOM_ENGINE_AUTO; // [Custom] CustomEngine: Auto/Vanilla/Follow
 float cameraResetTime = 1.0f;           // multiplier on the total reset duration
 float cameraResetFromStop = 1.0f;       // multiplier on the pull-away return rate
 float cameraResetVerticalTime = 1.0f;   // per-axis share (per-axis modes)
@@ -710,6 +711,26 @@ static void ApplyIniSettings(const char* iniPath)
 	customAngleNear = ReadAngle("CustomAngleNear", nativeShape.angleNear);
 	customAngleMid  = ReadAngle("CustomAngleMid", nativeShape.angleMid);
 	customAngleFar  = ReadAngle("CustomAngleFar", nativeShape.angleFar);
+
+	// Engine choice for Profile = Custom on III/VC. Auto preserves the current
+	// Custom default (the vanilla string engine); Follow selects the SA-style
+	// follow engine. SA ignores the vanilla choice because it has no string
+	// engine, but the setting is still parsed and exposed for switching games.
+	{
+		char engineBuf[32];
+		ReadTrimmed("Custom", "CustomEngine", engineBuf, sizeof(engineBuf));
+		if (!engineBuf[0] || _stricmp(engineBuf, "Auto") == 0)
+			customCameraEngine = CUSTOM_ENGINE_AUTO;
+		else if (_stricmp(engineBuf, "Vanilla") == 0 || _stricmp(engineBuf, "Game") == 0 ||
+			_stricmp(engineBuf, "III") == 0 || _stricmp(engineBuf, "VC") == 0)
+			customCameraEngine = CUSTOM_ENGINE_VANILLA;
+		else if (_stricmp(engineBuf, "SA") == 0 || _stricmp(engineBuf, "Follow") == 0 ||
+			_stricmp(engineBuf, "LCS") == 0 || _stricmp(engineBuf, "VCS") == 0 ||
+			_stricmp(engineBuf, "IV") == 0)
+			customCameraEngine = CUSTOM_ENGINE_FOLLOW;
+		else
+			customCameraEngine = CUSTOM_ENGINE_AUTO;
+	}
 
 	buildCustomCameraTables();
 

@@ -1864,7 +1864,7 @@ Process_Cam_On_A_String_Vanilla(CameraClass* TheCamera, CamClass* cam, VehicleCl
 			TheCamera->m_bCamDirectlyBehind = true;
 
 		bool setBeta = TheCamera->m_bCamDirectlyBehind || TheCamera->m_bCamDirectlyInFront || TheCamera->m_bUseTransitionBeta;
-		float stiffness = max(0.0f, cameraStiffness) * max(0.0f, cameraAnchoring);
+		float stiffness = max(0.0f, cameraStiffness) * VanillaAnchorStiffnessScale(cameraAnchoring);
 
 		// The smooth-side-view look angle is decided up front (before the string
 		// placement), so here we only publish the drive-by aim it implies. The
